@@ -12738,7 +12738,7 @@ var namespace_exports = /* @__PURE__ */ __exportAll({
   Item: () => ReorderItem,
 },);
 
-// /:https://app.framerstatic.com/framer.BpuvUAiZ.mjs
+// /:https://app.framerstatic.com/framer.Dt_XqoQa.mjs
 
 import React, {
   cloneElement as cloneElement3,
@@ -15378,7 +15378,7 @@ function URLSearchParamsProvider({
     routeId: currentRouteId,
     search: '',
   },);
-  if (previewURLSearch.routeId !== currentRouteId) {
+  if (isPreview && previewURLSearch.routeId !== currentRouteId) {
     setPreviewURLSearch({
       routeId: currentRouteId,
       search: '',
@@ -33679,18 +33679,24 @@ function getCenteringTransform(placement, alignment = 'center',) {
   }
 }
 var portalIdAttribute = 'data-framer-portal-id';
+var lightboxPortalAttribute = 'data-framer-lightbox-portal';
 function getCursorHash(x2, y2,) {
   let el = document.elementFromPoint(x2, y2,);
   while (el) {
     if (el === document.body) return void 0;
     const value = el.getAttribute('data-framer-cursor',);
     if (value) return value;
-    if (el.hasAttribute('data-framer-portal-id',)) {
-      const id2 = el.getAttribute(portalIdAttribute,);
-      el = el.parentElement;
-      if (id2) el = document.getElementById(id2,) ?? el;
-    } else el = el.parentElement;
+    el = getParent(el,);
   }
+}
+function getParent(el,) {
+  const id2 = el.getAttribute(portalIdAttribute,);
+  const opener = id2 ? document.getElementById(id2,) : null;
+  if (opener) {
+    if (el.hasAttribute('data-framer-lightbox-portal',)) return opener;
+    return getParent(opener,);
+  }
+  return el.parentElement;
 }
 var CustomCursorComponent = /* @__PURE__ */ memo$12(function CustomCursorComponent2() {
   const {
@@ -44367,10 +44373,10 @@ function isServerRichTextNode(value,) {
 }
 function shouldBeNever(_,) {}
 var logger$1 = /* @__PURE__ */ getLogger('server database',);
-function renderServerRichText(node, components,) {
+function renderServerRichText(node, components, mapModuleProp,) {
   if (typeof node === 'string') return node;
   function renderChildren(children,) {
-    return children.map((child) => renderServerRichText(child, components,));
+    return children.map((child) => renderServerRichText(child, components, mapModuleProp,));
   }
   switch (node.type) {
     case 'fragment': {
@@ -44393,20 +44399,28 @@ function renderServerRichText(node, components,) {
         return null;
       }
       Component22.preload();
-      return renderServerRichTextModule(node, Component22,);
+      return renderServerRichTextModule(node, Component22, components, mapModuleProp,);
     }
     default:
       /* @__PURE__ */ shouldBeNever(node,);
       return null;
   }
 }
-function renderServerRichTextModule({
-  identifier,
-  width,
-  alignment,
-  aspectRatio: aspectRatio2,
-}, Component22,) {
+function renderServerRichTextModule(
+  {
+    identifier,
+    controlProps,
+    width,
+    alignment,
+    aspectRatio: aspectRatio2,
+  },
+  Component22,
+  components,
+  mapModuleProp,
+) {
   const wrapperProps = getRichTextModuleWrapperProps(width, alignment, aspectRatio2,);
+  const props = {};
+  for (const [key2, value,] of Object.entries(controlProps,)) props[key2] = mapModuleProp(value, components,);
   return /* @__PURE__ */ jsx('div', {
     suppressHydrationWarning: true,
     ...wrapperProps,
@@ -44419,6 +44433,7 @@ function renderServerRichTextModule({
           component: Component22,
           props: {
             ...presetProps,
+            ...props,
           },
         },),
     },),
@@ -44464,10 +44479,21 @@ function mapValueFromServerControlProp(value, components,) {
     case 'number':
       if (typeof propValue === 'number') return propValue;
       return warnInvalidValue(type, propValue,);
-    case 'color':
     case 'enum':
+      if (typeof propValue === 'string' || typeof propValue === 'number' || typeof propValue === 'boolean') return propValue;
+      return warnInvalidValue(type, propValue,);
+    case 'motionvalue':
+      if (typeof propValue === 'number' || typeof propValue === 'boolean') return propValue;
+      return warnInvalidValue(type, propValue,);
+    case 'borderradius':
+    case 'color':
+    case 'cursor':
+    case 'dimension':
     case 'file':
+    case 'gap':
+    case 'padding':
     case 'string':
+    case 'trackingid':
     case 'collectionreference':
       if (typeof propValue === 'string') return propValue;
       return warnInvalidValue(type, propValue,);
@@ -44484,10 +44510,35 @@ function mapValueFromServerControlProp(value, components,) {
       return warnInvalidValue(type, propValue,);
     case 'vectorsetitem':
       return mapVectorSetItemValue(propValue, components,);
+    case 'array':
+      if (Array.isArray(propValue,) && propValue.length === 0) return [];
+      return warnInvalidValue(type, propValue,);
     default:
       logger.warn(new UnsupportedQueryError(`result type ${type}, returning null.`,),);
       return null;
   }
+}
+function mapModulePropFromServerControlProp(value, components,) {
+  switch (value.type) {
+    case 'border':
+    case 'boxshadow':
+    case 'linkrelvalues':
+    case 'location':
+    case 'pagescope':
+    case 'transition':
+      return value.value;
+    case 'object':
+      return mapModuleObjectValue(value.value, components,);
+    default:
+      return mapValueFromServerControlProp(value, components,);
+  }
+}
+function mapModuleObjectValue(controlProps, components,) {
+  const object = {};
+  for (const [key2, controlProp,] of Object.entries(controlProps,)) {
+    object[key2] = mapModulePropFromServerControlProp(controlProp, components,);
+  }
+  return object;
 }
 function mapDateValue(value,) {
   if (typeof value !== 'string') return warnInvalidValue('date', value,);
@@ -44504,7 +44555,7 @@ function isImageValue(value,) {
 function mapRichTextValue(value, components,) {
   if (!isServerRichTextNode(value,)) return warnInvalidValue('richtext', value,);
   try {
-    return renderServerRichText(value, components,);
+    return renderServerRichText(value, components, mapModulePropFromServerControlProp,);
   } catch {
     return warnInvalidValue('richtext', value,);
   }
@@ -51991,6 +52042,7 @@ function withLightboxEffect(Component22,) {
       : void 0;
     const portalProps = {
       [portalIdAttribute]: props.id,
+      [lightboxPortalAttribute]: '',
     };
     const paddingTop = getSidePadding(lightbox?.paddingTop, lightbox?.padding,);
     const paddingBottom = getSidePadding(lightbox?.paddingBottom, lightbox?.padding,);
