@@ -1,4 +1,4 @@
-// /:https://app.framerstatic.com/chunk.DyR0BimO.mjs
+// /:https://app.framerstatic.com/chunk.D9G67Lot.mjs
 import React from "react";
 var __unframerWindow = typeof window !== "undefined" ? window : void 0;
 var __unframerNavigator = typeof __unframerWindow !== "undefined" ? navigator : void 0;
@@ -312,6 +312,53 @@ function injectCSSRule(cssRule, sheet, cache = defaultCache) {
   } catch {
   }
 }
+var HONEYPOT_FIELD_NAME = "__framer";
+function isBlankFormValue(value) {
+  return /^\p{White_Space}*$/u.test(value);
+}
+function getFormFieldNames(form) {
+  const names = /* @__PURE__ */ new Set();
+  for (const element of form.elements) {
+    if (!isFormField(element) || element.disabled || !element.name) continue;
+    if (element.name.startsWith("__framer")) continue;
+    names.add(element.name);
+  }
+  return Array.from(names);
+}
+function isFormField(element) {
+  if (element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement) return true;
+  return element instanceof HTMLInputElement && ![
+    "file",
+    "submit",
+    "reset",
+    "button",
+    "image"
+  ].includes(element.type);
+}
+function getEncodedFormFieldsHeader(fieldNames, data) {
+  const additionalKeys = Array.from(data.keys()).filter((key) => !fieldNames.includes(key));
+  return [...fieldNames, ...additionalKeys].map(encodeURIComponent).join(",");
+}
+function addUTMTagsToFormData(data, document2) {
+  try {
+    const matches = document2.cookie.match("(^|;) ?framerFormsUTMTags=([^;]*)(;|$)");
+    if (matches !== null && matches[2]) {
+      const parsed = JSON.parse(decodeURIComponent(matches[2]));
+      if (!parsed || typeof parsed !== "object") return;
+      [
+        "utm_source",
+        "utm_medium",
+        "utm_campaign",
+        "utm_term",
+        "utm_content",
+        "gclid"
+      ].forEach((key) => {
+        if (typeof parsed[key] === "string") data.append(key, parsed[key]);
+      });
+    }
+  } catch (e) {
+  }
+}
 var FormInputStyleVariableNames = /* @__PURE__ */ (function(FormInputStyleVariableNames2) {
   FormInputStyleVariableNames2["Padding"] = "--framer-input-padding";
   FormInputStyleVariableNames2["BorderRadiusTopLeft"] = "--framer-input-border-radius-top-left";
@@ -446,39 +493,66 @@ function isInvalid(validity) {
   }
   return false;
 }
-function useCustomValidity(onValid, onInvalid, onChange, onBlur, onFocus) {
-  const isValidRef = React.useRef(null);
+function hasRequiredWhitespaceValue(element) {
+  return element.required && element.willValidate && element.type !== "checkbox" && element.type !== "radio" && element.value !== "" && isBlankFormValue(element.value);
+}
+function requiredValidationMessage(element) {
+  const empty = element.ownerDocument.createElement(element.tagName === "SELECT" ? "select" : "input");
+  empty.required = true;
+  return empty.validationMessage;
+}
+function useCustomValidity({ controlRef, onValid, onInvalid, onChange, onBlur, onFocus }) {
+  const invalidRef = React.useRef(false);
+  const ownedMessageRef = React.useRef();
+  const updateValidity = React.useCallback((element, markInvalid = false) => {
+    if (!element.willValidate) return false;
+    const previous = ownedMessageRef.current;
+    const hasExternalError = element.validity.customError && !(previous?.element === element && previous.message === element.validationMessage);
+    const wasInvalid = invalidRef.current;
+    const hasWhitespace = hasRequiredWhitespaceValue(element);
+    invalidRef.current = markInvalid || wasInvalid && (hasWhitespace || hasExternalError || isInvalid(element.validity));
+    if (hasExternalError) ownedMessageRef.current = void 0;
+    else {
+      const message = invalidRef.current ? " " : hasWhitespace ? requiredValidationMessage(element) : "";
+      if (message || element.validity.customError) element.setCustomValidity(message);
+      ownedMessageRef.current = message ? {
+        element,
+        message
+      } : void 0;
+    }
+    return wasInvalid && !invalidRef.current;
+  }, []);
+  React.useEffect(() => {
+    const element = controlRef.current;
+    if (element && updateValidity(element)) onValid?.();
+  });
   const handleInvalid = React.useCallback((e) => {
     if (!onInvalid) return;
-    if (isValidRef.current === false) return;
-    isValidRef.current = false;
-    e.currentTarget.setCustomValidity(" ");
+    if (invalidRef.current) return;
+    updateValidity(e.currentTarget, true);
     e.currentTarget.reportValidity();
     onInvalid(e);
-  }, [onInvalid]);
+  }, [onInvalid, updateValidity]);
   const handleChange = React.useCallback((e) => {
+    const becameValid = updateValidity(e.currentTarget);
     onChange?.(e);
-    if (!onInvalid && !onValid) return;
-    const validity = e.target.validity;
-    if (isValidRef.current === false && !isInvalid(validity)) {
-      e.currentTarget.setCustomValidity("");
+    if (becameValid) {
       e.target.reportValidity();
-      isValidRef.current = true;
       onValid?.();
     }
   }, [
-    onInvalid,
     onValid,
-    onChange
+    onChange,
+    updateValidity
   ]);
   const handleBlur = React.useCallback((e) => {
     if (!onInvalid) {
       onBlur?.(e);
       return;
     }
-    if (isValidRef.current === false) return;
+    if (invalidRef.current) return;
     const validity = e.currentTarget.validity;
-    if (isInvalid(validity)) {
+    if (isInvalid(validity) || hasRequiredWhitespaceValue(e.currentTarget)) {
       handleInvalid(e);
       return;
     }
@@ -619,6 +693,10 @@ export {
   useRenderEnvironment,
   RenderTarget,
   injectCSSRule,
+  HONEYPOT_FIELD_NAME,
+  getFormFieldNames,
+  getEncodedFormFieldsHeader,
+  addUTMTagsToFormData,
   inputClassName,
   inputWrapperClassName,
   emptyValueClassName,
@@ -629,6 +707,7 @@ export {
   inputWrapperCSS,
   inputBorderAllSides,
   inputBorderCSS,
+  hasRequiredWhitespaceValue,
   useCustomValidity,
   iconImageCSS,
   inputIconCSSDeclaration,

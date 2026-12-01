@@ -1,4 +1,5 @@
 import {
+  addUTMTagsToFormData,
   assert,
   assertNever,
   css,
@@ -8,8 +9,12 @@ import {
   executeInRenderEnvironment,
   forcedCheckedClassName,
   forcedFocusClassName,
+  getEncodedFormFieldsHeader,
+  getFormFieldNames,
   getMaxListDigits,
   getPleaseReportMessage,
+  hasRequiredWhitespaceValue,
+  HONEYPOT_FIELD_NAME,
   iconImageCSS,
   injectCSSRule,
   inputBorderAllSides,
@@ -49,7 +54,7 @@ import {
   supportsRequestIdleCallback,
   useCustomValidity,
   useRenderEnvironment,
-} from './framer-chunks/chunk-6VLYG2AR.js';
+} from './framer-chunks/chunk-HFIAPRPQ.js';
 
 // /:https://app.framerstatic.com/chunk.C4BJMiCP.mjs
 import * as React$1 from 'react';
@@ -12738,7 +12743,7 @@ var namespace_exports = /* @__PURE__ */ __exportAll({
   Item: () => ReorderItem,
 },);
 
-// /:https://app.framerstatic.com/framer.Dt_XqoQa.mjs
+// /:https://app.framerstatic.com/framer.DJ-0WPVq.mjs
 
 import React, {
   cloneElement as cloneElement3,
@@ -23476,10 +23481,10 @@ var CSSCollector = class {
 };
 var cssCollector = /* @__PURE__ */ new CSSCollector();
 var libraryCSSRules;
-import { getCombinedCSSRules as unframerGetCombinedCSSRules } from './framer-chunks/chunk.Cr27RyyP-UFFGAYFW.js';
+import { getCombinedCSSRules as unframerGetCombinedCSSRules } from './framer-chunks/chunk.Dn7cEAG--553VDMJI.js';
 var getLoadedLibraryCSS = unframerGetCombinedCSSRules;
 function loadLibraryCSSRules() {
-    return libraryCSSRules ??= import('./framer-chunks/chunk.Cr27RyyP-UFFGAYFW.js').then((module) => {
+    return libraryCSSRules ??= import('./framer-chunks/chunk.Dn7cEAG--553VDMJI.js').then((module) => {
     getLoadedLibraryCSS = module.getCombinedCSSRules;
     if (isBrowser$12()) for (const rule of getLoadedLibraryCSS()) injectCSSRule(rule, void 0,);
     return module;
@@ -34592,8 +34597,21 @@ function domWriteUpdatePosition(floatingPositionRef, position, rect, scrollX, sc
     top: (rect?.y ?? 0) + scrollY + 'px',
   },);
 }
+var FloatingStack = class {
+  elements = /* @__PURE__ */ new Set();
+  onEmpty;
+  get size() {
+    return this.elements.size;
+  }
+  register(element,) {
+    this.elements.add(element,);
+    return () => {
+      if (this.elements.delete(element,) && this.elements.size === 0) this.onEmpty?.();
+    };
+  }
+};
 var FloatingStackingContext = /* @__PURE__ */ (() => {
-  const Context2 = React.createContext(/* @__PURE__ */ new Set(),);
+  const Context2 = React.createContext(void 0,);
   Context2.displayName = 'FloatingStackingContext';
   return Context2;
 })();
@@ -34601,18 +34619,17 @@ function useDismissFloatingLayer(anchorRef, floatingPositionRef, safeAreaRef, {
   safeArea,
   onDismiss,
 },) {
-  const descendantStackingContext = useConstant2(() => /* @__PURE__ */ new Set());
+  const descendantStackingContext = useConstant2(() => new FloatingStack());
   const ancestorStackingContext = React.useContext(FloatingStackingContext,);
   const [isPresent2, safeToRemove,] = usePresence();
   React.useEffect(() => {
     if (isPresent2) {
       if (!floatingPositionRef.current) return;
       floatingPositionRef.current.style.pointerEvents = '';
-      ancestorStackingContext.add(floatingPositionRef.current,);
+      return ancestorStackingContext?.register(floatingPositionRef.current,);
     } else {
       if (!floatingPositionRef.current) return;
       floatingPositionRef.current.style.pointerEvents = 'none';
-      ancestorStackingContext.delete(floatingPositionRef.current,);
       safeToRemove();
     }
   }, [isPresent2, safeToRemove, floatingPositionRef, ancestorStackingContext,],);
@@ -34626,22 +34643,46 @@ function useDismissFloatingLayer(anchorRef, floatingPositionRef, safeAreaRef, {
       return () => safeWindow.removeEventListener('keyup', handleEscape,);
     }
     let latestEvent;
+    let pendingScrollCheck = false;
     function maybeDismiss() {
       if (!latestEvent || descendantStackingContext.size !== 0) return;
-      for (const element of document.elementsFromPoint(latestEvent.x, latestEvent.y,)) {
+      pendingScrollCheck = false;
+      for (const element of document.elementsFromPoint(latestEvent.clientX, latestEvent.clientY,)) {
         if (element === anchorRef.current) return;
         if (element === floatingPositionRef.current) return;
         if (element === safeAreaRef.current) return;
       }
       onDismiss();
     }
-    function scheduleMaybeDismiss(event,) {
+    function rememberPointer(event,) {
       latestEvent = event;
+    }
+    function scheduleMaybeDismiss() {
       frame.read(maybeDismiss,);
     }
-    safeWindow.addEventListener('mousemove', scheduleMaybeDismiss,);
+    function handleScroll() {
+      if (!latestEvent) return;
+      pendingScrollCheck = true;
+      scheduleMaybeDismiss();
+    }
+    function handleMouseMove(event,) {
+      rememberPointer(event,);
+      scheduleMaybeDismiss();
+    }
+    safeWindow.addEventListener('mousemove', handleMouseMove,);
+    safeWindow.addEventListener('wheel', rememberPointer, {
+      capture: true,
+      passive: true,
+    },);
+    safeWindow.addEventListener('scroll', handleScroll, true,);
+    descendantStackingContext.onEmpty = () => {
+      if (pendingScrollCheck) scheduleMaybeDismiss();
+    };
     return () => {
-      safeWindow.removeEventListener('mousemove', scheduleMaybeDismiss,);
+      safeWindow.removeEventListener('mousemove', handleMouseMove,);
+      safeWindow.removeEventListener('wheel', rememberPointer, true,);
+      safeWindow.removeEventListener('scroll', handleScroll, true,);
+      descendantStackingContext.onEmpty = void 0;
       cancelFrame(maybeDismiss,);
     };
   }, [onDismiss, safeArea, anchorRef, safeAreaRef, floatingPositionRef, descendantStackingContext,],);
@@ -35983,36 +36024,6 @@ async function calculateProofOfWork() {
     },);
   },);
 }
-var HONEYPOT_FIELD_NAME = '__framer';
-function getFormFieldNames(form,) {
-  const names = /* @__PURE__ */ new Set();
-  for (const element of form.elements) {
-    if (!isFormField(element,) || element.disabled || !element.name) continue;
-    if (element.name.startsWith('__framer',)) continue;
-    names.add(element.name,);
-  }
-  return Array.from(names,);
-}
-function isFormField(element,) {
-  if (element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement) return true;
-  return element instanceof HTMLInputElement && !['file', 'submit', 'reset', 'button', 'image',].includes(element.type,);
-}
-function getEncodedFormFieldsHeader(fieldNames, data2,) {
-  const additionalKeys = Array.from(data2.keys(),).filter((key2) => !fieldNames.includes(key2,));
-  return [...fieldNames, ...additionalKeys,].map(encodeURIComponent,).join(',',);
-}
-function addUTMTagsToFormData(data2, document2,) {
-  try {
-    const matches = document2.cookie.match('(^|;) ?framerFormsUTMTags=([^;]*)(;|$)',);
-    if (matches !== null && matches[2]) {
-      const parsed = JSON.parse(decodeURIComponent(matches[2],),);
-      if (!parsed || typeof parsed !== 'object') return;
-      ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid',].forEach((key2) => {
-        if (typeof parsed[key2] === 'string') data2.append(key2, parsed[key2],);
-      },);
-    }
-  } catch (e) {}
-}
 var HONEYPOT_VERSION = '3';
 var COMMON_FIELD_NAMES = [
   'website',
@@ -36451,6 +36462,7 @@ function anyEmptyRequiredFields(element,) {
   for (const child of element.children) {
     if (child instanceof HTMLInputElement || child instanceof HTMLTextAreaElement || child instanceof HTMLSelectElement) {
       if (child.required && child.value === '') return true;
+      if (hasRequiredWhitespaceValue(child,)) return true;
     } else if (anyEmptyRequiredFields(child,)) return true;
   }
   return false;
@@ -44393,6 +44405,10 @@ function renderServerRichText(node, components, mapModuleProp,) {
       return createElement(Link, node.props, ...children,);
     }
     case 'module': {
+      if (!components) {
+        warnOnce$1(new ServerDatabaseError('The client has no components, rendering no rich text modules.',).toString(),);
+        return null;
+      }
       const Component22 = components[node.identifier];
       if (!Component22) {
         logger$1.warn(new ServerDatabaseError(`Missing component for rich text module ${node.identifier}, rendering nothing.`,),);
@@ -44421,6 +44437,12 @@ function renderServerRichTextModule(
   const wrapperProps = getRichTextModuleWrapperProps(width, alignment, aspectRatio2,);
   const props = {};
   for (const [key2, value,] of Object.entries(controlProps,)) props[key2] = mapModuleProp(value, components,);
+  if (aspectRatio2) {
+    props.style = {
+      ...(isObject(props.style,) ? props.style : void 0),
+      height: '100%',
+    };
+  }
   return /* @__PURE__ */ jsx('div', {
     suppressHydrationWarning: true,
     ...wrapperProps,
@@ -44460,6 +44482,11 @@ function getRichTextModuleWrapperProps(width, alignment, aspectRatio2,) {
   };
 }
 var logger = /* @__PURE__ */ getLogger('server database',);
+function mapRowFromServerControlProps(row, components,) {
+  const mappedRow = {};
+  for (const [key2, value,] of Object.entries(row,)) mappedRow[key2] = mapValueFromServerControlProp(value, components,);
+  return mappedRow;
+}
 function mapValueFromServerControlProp(value, components,) {
   if (value === null) return null;
   if (value.type === 'unsupported') {
@@ -44511,8 +44538,7 @@ function mapValueFromServerControlProp(value, components,) {
     case 'vectorsetitem':
       return mapVectorSetItemValue(propValue, components,);
     case 'array':
-      if (Array.isArray(propValue,) && propValue.length === 0) return [];
-      return warnInvalidValue(type, propValue,);
+      return mapArrayValue(propValue, components,);
     default:
       logger.warn(new UnsupportedQueryError(`result type ${type}, returning null.`,),);
       return null;
@@ -44529,15 +44555,15 @@ function mapModulePropFromServerControlProp(value, components,) {
       return value.value;
     case 'object':
       return mapModuleObjectValue(value.value, components,);
+    case 'array':
+      return value.value.map((item) => mapModulePropFromServerControlProp(item, components,));
     default:
       return mapValueFromServerControlProp(value, components,);
   }
 }
-function mapModuleObjectValue(controlProps, components,) {
+function mapModuleObjectValue(fields, components,) {
   const object = {};
-  for (const [key2, controlProp,] of Object.entries(controlProps,)) {
-    object[key2] = mapModulePropFromServerControlProp(controlProp, components,);
-  }
+  for (const [key2, field,] of Object.entries(fields,)) object[key2] = mapModulePropFromServerControlProp(field, components,);
   return object;
 }
 function mapDateValue(value,) {
@@ -44548,6 +44574,13 @@ function mapDateValue(value,) {
 }
 function isStringArray(value,) {
   return Array.isArray(value,) && value.every((item) => typeof item === 'string');
+}
+function mapArrayValue(value, components,) {
+  if (!isArrayItems(value,)) return warnInvalidValue('array', value,);
+  return value.map((item) => mapRowFromServerControlProps(item.value, components,));
+}
+function isArrayItems(value,) {
+  return Array.isArray(value,) && value.every((item) => isObject(item,) && isObject(item.value,));
 }
 function isImageValue(value,) {
   return isObject(value,) && typeof value.src === 'string';
@@ -44562,6 +44595,10 @@ function mapRichTextValue(value, components,) {
 }
 function mapVectorSetItemValue(value, components,) {
   if (typeof value !== 'string') return warnInvalidValue('vectorsetitem', value,);
+  if (!components) {
+    warnOnce$1(new ServerDatabaseError('The client has no components, returning null for vector set items.',).toString(),);
+    return null;
+  }
   const Component22 = components[value];
   if (!Component22) {
     logger.warn(new ServerDatabaseError(`Missing component for vector set item ${value}, returning null.`,),);
@@ -44573,11 +44610,6 @@ function mapVectorSetItemValue(value, components,) {
 function warnInvalidValue(type, value,) {
   logger.warn(new ServerDatabaseError(`Unexpected ${type} value ${String(value,)}, returning null.`,),);
   return null;
-}
-function mapRowFromServerControlProps(row, components,) {
-  const mappedRow = {};
-  for (const [key2, value,] of Object.entries(row,)) mappedRow[key2] = mapValueFromServerControlProp(value, components,);
-  return mappedRow;
 }
 var ServerDatabaseClient = class {
   database;
@@ -44604,25 +44636,6 @@ var ServerDatabaseClient = class {
     return this.query(query,).preload();
   }
 };
-function useServerData(pageQuery,) {
-  const [rows = [],] = useServerDataPages([pageQuery,],);
-  return rows;
-}
-function useServerDataPages(pageQueries,) {
-  const {
-    activeLocale,
-  } = useLocaleInfo();
-  const client = useServerDatabaseClient();
-  const chainedLocaleIds = getChainedLocaleIds(activeLocale,);
-  const pages = pageQueries.map((pageQuery) =>
-    client.query({
-      ...pageQuery,
-      chainedLocaleIds,
-    },)
-  );
-  for (const page of pages) page.preload();
-  return pages.map((page) => page.use());
-}
 function getChainedLocaleIds(locale,) {
   const chainedLocaleIds = [];
   for (
@@ -44641,6 +44654,25 @@ function* walkLocaleFallbackChain(locale,) {
     yield current2;
     current2 = current2.fallback;
   }
+}
+function useServerData(pageQuery,) {
+  const [rows = [],] = useServerDataPages([pageQuery,],);
+  return rows;
+}
+function useServerDataPages(pageQueries,) {
+  const {
+    activeLocale,
+  } = useLocaleInfo();
+  const client = useServerDatabaseClient();
+  const chainedLocaleIds = getChainedLocaleIds(activeLocale,);
+  const pages = pageQueries.map((pageQuery) =>
+    client.query({
+      ...pageQuery,
+      chainedLocaleIds,
+    },)
+  );
+  for (const page of pages) page.preload();
+  return pages.map((page) => page.use());
 }
 function getPersistedCurrentPage(hash2,) {
   if (typeof __unframerWindow2 === 'undefined') return void 0;
@@ -51209,7 +51241,14 @@ var PlainTextInput = /* @__PURE__ */ forwardRef(function FormPlainTextInput(prop
     setOptimisticValue('',);
     if (onClear) startTransition2(() => onClear());
   }, [onClear, setOptimisticValue,],);
-  const eventHandlers = useCustomValidity(onValid, onInvalid, handleChange, onBlur, onFocus,);
+  const eventHandlers = useCustomValidity({
+    controlRef: setInputRef,
+    onValid,
+    onInvalid,
+    onChange: handleChange,
+    onBlur,
+    onFocus,
+  },);
   const handleWrapperClick = useCallback2((e) => {
     if (e.target === e.currentTarget) setInputRef.current?.focus();
   }, [setInputRef,],);
@@ -51499,7 +51538,14 @@ var BooleanInput = /* @__PURE__ */ React.forwardRef(function FormBooleanInput(pr
   const externalChecked = checked ?? false;
   const [optimisticChecked, , handleChange,] = useOptimisticValue(externalChecked, isControlled, onChange, getCheckedFromEvent,);
   const setReplayInputRef = useReplayPreHydrationInput(isControlled ? externalChecked : defaultChecked,);
-  const eventHandlers = useCustomValidity(onValid, onInvalid, handleChange, onBlur, onFocus,);
+  const eventHandlers = useCustomValidity({
+    controlRef: setReplayInputRef,
+    onValid,
+    onInvalid,
+    onChange: handleChange,
+    onBlur,
+    onFocus,
+  },);
   const attributes = isCanvas
     ? {
       checked: defaultChecked,
@@ -51655,7 +51701,14 @@ var Select = /* @__PURE__ */ React.forwardRef(function Select2(props, measureRef
   const externalValue = value ?? '';
   const [optimisticValue, , handleChange,] = useOptimisticValue(externalValue, isControlled, onChange,);
   const setSelectRef = useReplayPreHydrationInput(isControlled ? externalValue : defaultValue,);
-  const eventHandlers = useCustomValidity(onValid, onInvalid, handleChange, onBlur, onFocus,);
+  const eventHandlers = useCustomValidity({
+    controlRef: setSelectRef,
+    onValid,
+    onInvalid,
+    onChange: handleChange,
+    onBlur,
+    onFocus,
+  },);
   if (hidden) {
     return /* @__PURE__ */ jsx(motion.input, {
       suppressHydrationWarning: true,
@@ -56245,6 +56298,7 @@ export {
   generateLinearEasing,
   getAnimatableNone,
   getAnimationMap,
+  getChainedLocaleIds,
   getComponentSize,
   getComputedStyle$2 as getComputedStyle,
   getDefaultTransition,
