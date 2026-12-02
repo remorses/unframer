@@ -12743,7 +12743,7 @@ var namespace_exports = /* @__PURE__ */ __exportAll({
   Item: () => ReorderItem,
 },);
 
-// /:https://app.framerstatic.com/framer.DJ-0WPVq.mjs
+// /:https://app.framerstatic.com/framer.Duogf4LG.mjs
 
 import React, {
   cloneElement as cloneElement3,
@@ -28876,7 +28876,7 @@ function useWheelScroll(ref, {
     prev.x = point.x;
     prev.y = point.y;
     return data2;
-  }, [],);
+  }, [initial, prev, offsetX, offsetY,],);
   let handler;
   if (enabled) {
     let clampX = function (v,) {
@@ -30317,17 +30317,16 @@ var EmulatedScrollInner = /* @__PURE__ */ React.forwardRef(function EmulatedScro
     if (shouldResetScroll(isInTarget,)) measureAndUpdateScrollOffset();
     if (isInTarget === false) wasInTargetRef.current = false;
   }, [isInTarget,],);
-  const getLatestPoint = () => ({
-    x: x2.get(),
-    y: y2.get(),
-  });
   const resetInitialPoint = useCallback2(() => {
-    const point = getLatestPoint();
+    const point = {
+      x: x2.get(),
+      y: y2.get(),
+    };
     initial.x = point.x;
     initial.y = point.y;
     prev.x = point.x;
     prev.y = point.y;
-  }, [],);
+  }, [initial, prev, x2, y2,],);
   const getPointData = useCallback2(() => {
     const point = {
       x: x2.get(),
@@ -32012,21 +32011,44 @@ function calcOffsetTop(element, container,) {
 }
 var scrollObserverOffset = 1;
 function createTransformInputRange(transformTargets, threshold2 = 0, callback,) {
-  const starts = [];
-  const inputRange = [];
-  for (let index = transformTargets.length; index >= 0; index--) {
+  const targets = [];
+  for (let index = transformTargets.length - 1; index >= 0; index--) {
     const {
       ref: targetRef,
       offset,
     } = transformTargets[index] ?? {};
-    if (!targetRef?.current) continue;
-    const top = calcOffsetTop(targetRef.current, document.documentElement,) - scrollObserverOffset - (offset ?? 0) - threshold2;
-    const height = targetRef.current?.clientHeight ?? 0;
-    const previousTop = starts[starts.length - 1];
-    const end = Math.max(top + height, 0,);
-    starts.push(top,);
-    inputRange.unshift(Math.max(top, 0,), previousTop === void 0 ? end : Math.min(end, Math.max(previousTop - 1, 0,),),);
-    callback?.(index,);
+    const target = targetRef?.current;
+    if (!target) continue;
+    const offsetTop = calcOffsetTop(target, document.documentElement,) - scrollObserverOffset;
+    const top = offsetTop - (offset ?? (parseFloat(getComputedStyle(target,).scrollMarginTop,) || 0)) - threshold2;
+    const unadjustedTop = offset === void 0 ? offsetTop - threshold2 : void 0;
+    targets.push({
+      index,
+      top,
+      unadjustedTop,
+      height: target.clientHeight,
+    },);
+  }
+  const inputRange = [];
+  for (const target of targets.reverse()) {
+    let {
+      top,
+    } = target;
+    const previousTop = inputRange[inputRange.length - 2] ?? 0;
+    if (target.unadjustedTop !== void 0 && Math.max(top - 1, 0,) < previousTop && target.unadjustedTop - 1 >= previousTop) {
+      top = target.unadjustedTop;
+    }
+    const previousEndIndex = inputRange.length - 1;
+    const previousEnd = inputRange[previousEndIndex];
+    if (previousEnd !== void 0) inputRange[previousEndIndex] = Math.min(previousEnd, Math.max(top - 1, 0,),);
+    inputRange.push(Math.max(top, 0,), Math.max(top + target.height, 0,),);
+  }
+  if (callback) {
+    for (
+      const {
+        index,
+      } of targets.reverse()
+    ) callback(index,);
   }
   return inputRange;
 }
@@ -36281,6 +36303,7 @@ var FormContainer = /* @__PURE__ */ React.forwardRef(function FormContainer2({
   onLoading,
   submitTrackingId,
   nodeId,
+  fieldSchemaHash,
   ...props
 }, forwardedRef,) {
   const formMarkerAttribute = 'data-framer-form';
@@ -36366,7 +36389,7 @@ var FormContainer = /* @__PURE__ */ React.forwardRef(function FormContainer2({
         submitTrackingId,
         activeLocale,
       },);
-      await submitForm(action, data2, fieldNames, projectHash,);
+      await submitForm(action, data2, fieldNames, projectHash, fieldSchemaHash,);
       startTransition2(() =>
         dispatch({
           type: 'success',
@@ -36467,7 +36490,7 @@ function anyEmptyRequiredFields(element,) {
   }
   return false;
 }
-async function submitForm(action, data2, fieldNames, projectHash,) {
+async function submitForm(action, data2, fieldNames, projectHash, fieldSchemaHash,) {
   const proofOfWork = await calculateProofOfWork();
   if (!proofOfWork) throw new Error('Failed to calculate proof of work',);
   const headers = {
@@ -36475,6 +36498,7 @@ async function submitForm(action, data2, fieldNames, projectHash,) {
     'Framer-POW': proofOfWork.secret,
     'Framer-Form-Fields': getEncodedFormFieldsHeader(fieldNames, data2,),
   };
+  if (fieldSchemaHash) headers['Framer-Form-Schema'] = fieldSchemaHash;
   const response = await fetch(action, {
     body: data2,
     method: 'POST',
@@ -40999,9 +41023,21 @@ var Cost = class Cost2 {
     return `${this.network}ms`;
   }
 };
-var Tuple = class {
+var Tuple = class Tuple2 {
   pointers = /* @__PURE__ */ new Map();
   values = /* @__PURE__ */ new Map();
+  /**
+   * Creates the tuple for an item read from `collection`, with the values of `fields`.
+   */
+  static fromItem(collection, item, fields,) {
+    const tuple = new Tuple2();
+    for (const field of fields) {
+      const value = field.getValue(item,);
+      tuple.addPointer(collection, item.pointer,);
+      tuple.addValue(field, value,);
+    }
+    return tuple;
+  }
   getKey() {
     const result = [];
     for (const [collection, pointer,] of this.pointers) result.push(`${collection.id}-${pointer}`,);
@@ -41893,13 +41929,73 @@ var RelationalIndexLookup = class RelationalIndexLookup2 extends RelationalNode 
     for (const item of items) {
       const yieldPromise = yieldToMainDuringEvaluation(priority,);
       if (yieldPromise) yield yieldPromise;
-      const tuple = new Tuple();
-      for (const field of index.resolvedFields) {
-        const value = field.getValue(item,);
-        tuple.addPointer(collection, item.pointer,);
-        tuple.addValue(field, value,);
+      tuples.push(Tuple.fromItem(collection, item, index.resolvedFields,),);
+    }
+    return new Relation(outputFields, tuples,);
+  }
+};
+function createIndexQueryAll(length,) {
+  const lookup = {
+    type: 'All',
+  };
+  return Array.from({
+    length,
+  }, () => lookup,);
+}
+var RelationalIndexLookupIn = class RelationalIndexLookupIn2 extends RelationalNode {
+  index;
+  values;
+  constructor(index, values,) {
+    super(false,);
+    this.index = index;
+    this.values = values;
+  }
+  getHash() {
+    return calculateHash('RelationalIndexLookupIn', this.index.id, this.values,);
+  }
+  getOutputFields() {
+    return this.index.collection.fields;
+  }
+  canProvideOrdering(ordering,) {
+    return ordering.length === 0;
+  }
+  canProvideResolvedFields(resolvedFields,) {
+    return resolvedFields.subsetOf(this.index.resolvedFields,);
+  }
+  optimize(optimizer,) {
+    const lookupCost = Cost.estimate(1, 50 * KB,);
+    const valuesCost = this.values.optimize(optimizer,);
+    return Cost.max(lookupCost, valuesCost,);
+  }
+  getOptimized() {
+    return new RelationalIndexLookupIn2(this.index, this.values.getOptimized(),);
+  }
+  *evaluate(context,) {
+    const index = this.index;
+    const collection = index.collection;
+    const outputFields = this.getOutputFields();
+    const values = yield* this.values.evaluate(context, void 0,);
+    if (values?.type !== 'array') return new Relation(outputFields, [],);
+    const lookups = values.value.map((value) => {
+      const query = createIndexQueryAll(index.lookupNodes.length,);
+      query[0] = {
+        type: 'Equals',
+        value,
+      };
+      return index.data.lookupItems(query, getEvaluationContextPriority(),);
+    },);
+    const itemsPerValue = yield Promise.all(lookups,);
+    const priority = getEvaluationContextPriority();
+    const seenPointers = /* @__PURE__ */ new Set();
+    const tuples = [];
+    for (const items of itemsPerValue) {
+      for (const item of items) {
+        if (seenPointers.has(item.pointer,)) continue;
+        seenPointers.add(item.pointer,);
+        const yieldPromise = yieldToMainDuringEvaluation(priority,);
+        if (yieldPromise) yield yieldPromise;
+        tuples.push(Tuple.fromItem(collection, item, index.resolvedFields,),);
       }
-      tuples.push(tuple,);
     }
     return new Relation(outputFields, tuples,);
   }
@@ -41999,13 +42095,7 @@ var RelationalScan = class RelationalScan2 extends RelationalNode {
     for (const item of items) {
       const yieldPromise = yieldToMainDuringEvaluation(priority,);
       if (yieldPromise) yield yieldPromise;
-      const tuple = new Tuple();
-      for (const field of scanFields) {
-        const value = field.getValue(item,);
-        tuple.addPointer(collection, item.pointer,);
-        tuple.addValue(field, value,);
-      }
-      tuples.push(tuple,);
+      tuples.push(Tuple.fromItem(collection, item, scanFields,),);
     }
     return new Relation(outputFields, tuples,);
   }
@@ -42372,6 +42462,55 @@ var ScalarGreaterThanOrEqual = class ScalarGreaterThanOrEqual2 extends ScalarNod
     };
   }
 };
+var collation$5 = {
+  type: 0,
+};
+var ScalarIn = class ScalarIn2 extends ScalarNode {
+  left;
+  right;
+  definition = {
+    type: 'boolean',
+    isNullable: false,
+  };
+  constructor(left, right,) {
+    const referencedFields = new Fields();
+    referencedFields.merge(left.referencedFields,);
+    referencedFields.merge(right.referencedFields,);
+    const referencedOuterFields = new Fields();
+    referencedOuterFields.merge(left.referencedOuterFields,);
+    referencedOuterFields.merge(right.referencedOuterFields,);
+    const isSynchronous = left.isSynchronous && right.isSynchronous;
+    super(referencedFields, referencedOuterFields, isSynchronous,);
+    this.left = left;
+    this.right = right;
+  }
+  getHash() {
+    return calculateHash('ScalarIn', this.left, this.right,);
+  }
+  optimize(optimizer,) {
+    const leftCost = this.left.optimize(optimizer,);
+    const rightCost = this.right.optimize(optimizer,);
+    return Cost.max(leftCost, rightCost,);
+  }
+  getOptimized() {
+    const left = this.left.getOptimized();
+    const right = this.right.getOptimized();
+    return new ScalarIn2(left, right,);
+  }
+  *evaluate(context, tuple,) {
+    const {
+      left,
+      right,
+    } = yield* evaluateObject({
+      left: this.left.evaluate(context, tuple,),
+      right: this.right.evaluate(context, tuple,),
+    },);
+    return {
+      type: 'boolean',
+      value: DatabaseValue.in(left, right, collation$5,),
+    };
+  }
+};
 var ScalarLessThan = class ScalarLessThan2 extends ScalarNode {
   left;
   right;
@@ -42556,7 +42695,7 @@ var ScalarOr = class ScalarOr2 extends ScalarNode {
     };
   }
 };
-var collation$5 = {
+var collation$4 = {
   type: 0,
 };
 var ScalarStartsWith = class ScalarStartsWith2 extends ScalarNode {
@@ -42601,7 +42740,7 @@ var ScalarStartsWith = class ScalarStartsWith2 extends ScalarNode {
     },);
     return {
       type: 'boolean',
-      value: DatabaseValue.startsWith(source, target, collation$5,),
+      value: DatabaseValue.startsWith(source, target, collation$4,),
     };
   }
 };
@@ -42650,6 +42789,13 @@ var Explorer = class {
                 value: before.predicate.right.value,
               };
               const after = new RelationalIndexLookup(index, query,);
+              this.memo.addRelational(after, group,);
+            }
+            if (
+              before.predicate instanceof ScalarIn && !index.constraint && before.predicate.left === index.lookupNodes[0] &&
+              before.predicate.right.referencedFields.size === 0 && index.data.supportedLookupTypes.includes('Equals',)
+            ) {
+              const after = new RelationalIndexLookupIn(index, before.predicate.right,);
               this.memo.addRelational(after, group,);
             }
             if (
@@ -42758,12 +42904,6 @@ var Explorer = class {
     }
   }
 };
-function createIndexQueryAll(length,) {
-  const lookup = {
-    type: 'All',
-  };
-  return new Array(length,).fill(lookup,);
-}
 function GroupId(id2,) {
   return id2;
 }
@@ -43277,55 +43417,6 @@ var ScalarFlatArray = class ScalarFlatArray2 extends ScalarNode {
       value: relation.tuples.map((relationTuple) => {
         return relationTuple.getValue(this.field,);
       },),
-    };
-  }
-};
-var collation$4 = {
-  type: 0,
-};
-var ScalarIn = class ScalarIn2 extends ScalarNode {
-  left;
-  right;
-  definition = {
-    type: 'boolean',
-    isNullable: false,
-  };
-  constructor(left, right,) {
-    const referencedFields = new Fields();
-    referencedFields.merge(left.referencedFields,);
-    referencedFields.merge(right.referencedFields,);
-    const referencedOuterFields = new Fields();
-    referencedOuterFields.merge(left.referencedOuterFields,);
-    referencedOuterFields.merge(right.referencedOuterFields,);
-    const isSynchronous = left.isSynchronous && right.isSynchronous;
-    super(referencedFields, referencedOuterFields, isSynchronous,);
-    this.left = left;
-    this.right = right;
-  }
-  getHash() {
-    return calculateHash('ScalarIn', this.left, this.right,);
-  }
-  optimize(optimizer,) {
-    const leftCost = this.left.optimize(optimizer,);
-    const rightCost = this.right.optimize(optimizer,);
-    return Cost.max(leftCost, rightCost,);
-  }
-  getOptimized() {
-    const left = this.left.getOptimized();
-    const right = this.right.getOptimized();
-    return new ScalarIn2(left, right,);
-  }
-  *evaluate(context, tuple,) {
-    const {
-      left,
-      right,
-    } = yield* evaluateObject({
-      left: this.left.evaluate(context, tuple,),
-      right: this.right.evaluate(context, tuple,),
-    },);
-    return {
-      type: 'boolean',
-      value: DatabaseValue.in(left, right, collation$4,),
     };
   }
 };
