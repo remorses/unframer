@@ -12743,7 +12743,7 @@ var namespace_exports = /* @__PURE__ */ __exportAll({
   Item: () => ReorderItem,
 },);
 
-// /:https://app.framerstatic.com/framer.Duogf4LG.mjs
+// /:https://app.framerstatic.com/framer.DKgW-P28.mjs
 
 import React, {
   cloneElement as cloneElement3,
@@ -37767,14 +37767,23 @@ var startOfBodyStartMarker = '<!-- Start of bodyStart -->';
 var endOfBodyStartMarker = '<!-- End of bodyStart -->';
 var startOfBodyEndMarker = '<!-- Start of bodyEnd -->';
 var endOfBodyEndMarker = '<!-- End of bodyEnd -->';
-var SnippetsContext = /* @__PURE__ */ (() => React.createContext(void 0,))();
+var SnippetsContext = /* @__PURE__ */ (() =>
+  React.createContext({
+    loadSnippetsModule: void 0,
+    serverDatabaseClient: void 0,
+  },))();
 function SnippetsProvider({
   children,
   loadSnippetsModule,
+  serverDatabaseClient,
 },) {
+  const value = React.useMemo(() => ({
+    loadSnippetsModule,
+    serverDatabaseClient,
+  }), [loadSnippetsModule, serverDatabaseClient,],);
   return /* @__PURE__ */ jsx(SnippetsContext.Provider, {
     suppressHydrationWarning: true,
-    value: loadSnippetsModule,
+    value,
     children,
   },);
 }
@@ -37967,7 +37976,10 @@ function findInsertReferece(snippetId, sorting, start2, end,) {
   return null;
 }
 function useLoadSnippets() {
-  const loadSnippetsModule = useSnippets();
+  const {
+    loadSnippetsModule,
+    serverDatabaseClient,
+  } = useSnippets();
   return useCallback2(async (pageId, pathVariables, contentLocale, isInitialNavigation,) => {
     if (!loadSnippetsModule) return;
     const isGeneratedPage = document.getElementById(mainTagId,)?.dataset[generatedPageDatasetKey] !== void 0;
@@ -37976,14 +37988,14 @@ function useLoadSnippets() {
       getSnippets,
       snippetsSorting,
     } = await loadSnippetsModule.readMaybeAsync();
-    const snippets = await getSnippets(pageId, pathVariables, contentLocale,);
+    const snippets = await getSnippets(pageId, pathVariables, contentLocale, serverDatabaseClient,);
     for (const key2 in snippets) {
       const placement = key2;
       const snippetsForPlacement = snippets[placement];
       const sorting = snippetsSorting[placement];
       await loadSnippets(placement, snippetsForPlacement, sorting,);
     }
-  }, [loadSnippetsModule,],);
+  }, [loadSnippetsModule, serverDatabaseClient,],);
 }
 function canonicalURLForPath(path, canonicalURL,) {
   if (path.startsWith('/',)) path = '.' + path;
@@ -39296,6 +39308,7 @@ function PageRoot(props,) {
                 children: /* @__PURE__ */ jsx(SnippetsProvider, {
                   suppressHydrationWarning: true,
                   loadSnippetsModule,
+                  serverDatabaseClient,
                   children: /* @__PURE__ */ jsx(Router, {
                     suppressHydrationWarning: true,
                     initialRoute: routeId,
@@ -44404,6 +44417,9 @@ ${stringifyQuery(query,)}`,);
     );
   }
 };
+function exponentialBackoffWithRandomFactor(retryCount, baseRetryDelay,) {
+  return delay$1(baseRetryDelay * 2 ** retryCount * (0.5 + Math.random()),);
+}
 function isServerQueryResult(value,) {
   return Array.isArray(value,) &&
     value.every((row) => isObject(row,) && Object.values(row,).every((value2) => value2 === null || isMaybeServerControlProp(value2,)));
@@ -44431,6 +44447,27 @@ function isServerDatabaseResponse(value,) {
   if (hasData) return isServerQueryResult(value.data,);
   return typeof value.error === 'string';
 }
+var retriableStatuses = /* @__PURE__ */ new Set([408, 429, 500, 502, 503, 504,],);
+var maxRetries = 3;
+var retryBaseDelayMs = 250;
+var retryDeadlineMs = 5e3;
+async function fetchWithRetries(url,) {
+  const retryDeadline = Date.now() + retryDeadlineMs;
+  for (let retry = 0;; retry++) {
+    try {
+      const response = await fetch(url, {
+        headers: {
+          Accept: 'application/json',
+        },
+      },);
+      if (!retriableStatuses.has(response.status,)) return response;
+      if (retry === maxRetries || Date.now() >= retryDeadline) return response;
+    } catch (error) {
+      if (retry === maxRetries || Date.now() >= retryDeadline) throw error;
+    }
+    await exponentialBackoffWithRandomFactor(retry, retryBaseDelayMs,);
+  }
+}
 var NetworkServerDatabase = class {
   url;
   constructor(config,) {
@@ -44445,11 +44482,7 @@ var NetworkServerDatabase = class {
   async query(query,) {
     const url = new URL(this.url,);
     url.searchParams.set('query', JSON.stringify(query,),);
-    const response = await fetch(url.href, {
-      headers: {
-        Accept: 'application/json',
-      },
-    },);
+    const response = await fetchWithRetries(url.href,);
     if (response.headers.get('content-type',)?.split(';', 1,)[0]?.trim().toLowerCase() !== 'application/json') {
       throw new ServerDatabaseError(`Query failed with status ${response.status}: Expected JSON response`,);
     }
@@ -44727,6 +44760,9 @@ var ServerDatabaseClient = class {
     return this.query(query,).preload();
   }
 };
+function createServerDatabaseClient(config, options,) {
+  return new ServerDatabaseClient(new NetworkServerDatabase(config,), options,);
+}
 function getChainedLocaleIds(locale,) {
   const chainedLocaleIds = [];
   for (
@@ -56292,6 +56328,7 @@ export {
   createProjectionNode$1 as createProjectionNode,
   createRenderBatcher,
   createScopedAnimate,
+  createServerDatabaseClient,
   createTrigger,
   cssBackgroundSize,
   cssCollector,
@@ -56562,7 +56599,6 @@ export {
   NavigationExport as Navigation,
   NavigationTransitionType,
   nestedLinksCollector,
-  NetworkServerDatabase,
   nodeGroup,
   NodeStack,
   noop2 as noop,
@@ -56665,7 +56701,6 @@ export {
   scroll,
   scrollInfo,
   secondsToMilliseconds,
-  ServerDatabaseClient,
   setCurrentSiteId,
   setDragLock,
   setFeatureDefinitions,
