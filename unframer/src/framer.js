@@ -12743,7 +12743,7 @@ var namespace_exports = /* @__PURE__ */ __exportAll({
   Item: () => ReorderItem,
 },);
 
-// /:https://app.framerstatic.com/framer.DKgW-P28.mjs
+// /:https://app.framerstatic.com/framer.CKT6jEEQ.mjs
 
 import React, {
   cloneElement as cloneElement3,
@@ -39472,7 +39472,7 @@ function readExecutionPriority(priority,) {
   return resolveSchedulerPriority(priority,);
 }
 var handoverDataType = /* @__PURE__ */ (() => HandoverDataType.QueryCache)();
-var log$1 = /* @__PURE__ */ getLogger('query-cache',);
+var log$2 = /* @__PURE__ */ getLogger('query-cache',);
 var remoteQueryEvaluator;
 function getRemoteQueryEvaluator() {
   return remoteQueryEvaluator;
@@ -39597,7 +39597,7 @@ var QueryCache = class {
             try {
               result = await this.queryEngine.query(query, locale, void 0, entry.rows,);
             } catch (error) {
-              log$1.error(error,);
+              log$2.error(error,);
               return;
             }
             if (this.cache.get(key2,) !== entry || entry.revision !== revision || !listeners.size) return;
@@ -44341,7 +44341,7 @@ function stringifyQuery(query,) {
   if (query.offset) queryString += ` OFFSET ${stringifyExpression(query.offset,)}`;
   return autoIndentSql(queryString,);
 }
-var log = /* @__PURE__ */ getLogger('query-engine',);
+var log$1 = /* @__PURE__ */ getLogger('query-engine',);
 var QueryEngine = class {
   options;
   constructor(options,) {
@@ -44357,8 +44357,8 @@ var QueryEngine = class {
         return result;
       }
     }
-    if (log.enabled) {
-      log.debug(`Query:
+    if (log$1.enabled) {
+      log$1.debug(`Query:
 ${stringifyQuery(query,)}`,);
     }
     const resolver = new Resolver(query, locale, priority,);
@@ -44440,12 +44440,12 @@ var UnsupportedQueryError = class extends ServerDatabaseError {
     super(`unsupported: ${message}`, ...rest,);
   }
 };
+var maximumUrlLength = 8e3;
 function isServerDatabaseResponse(value,) {
   if (!isObject(value,)) return false;
   const hasData = 'data' in value;
   if (hasData === 'error' in value) return false;
-  if (hasData) return isServerQueryResult(value.data,);
-  return typeof value.error === 'string';
+  return hasData || typeof value.error === 'string';
 }
 var retriableStatuses = /* @__PURE__ */ new Set([408, 429, 500, 502, 503, 504,],);
 var maxRetries = 3;
@@ -44470,6 +44470,7 @@ async function fetchWithRetries(url,) {
 }
 var NetworkServerDatabase = class {
   url;
+  pendingQueries = [];
   constructor(config,) {
     const url = new URL(`${config.endpoint}/${encodeURIComponent(config.siteId,)}/query`,);
     url.searchParams.set('version', String(config.version,),);
@@ -44479,10 +44480,51 @@ var NetworkServerDatabase = class {
     if (config.preview !== void 0) url.searchParams.set('preview', config.preview,);
     this.url = url.toString();
   }
-  async query(query,) {
+  query(query,) {
+    return new Promise((resolve, reject,) => {
+      if (this.pendingQueries.length === 0) setTimeout(this.sendPendingQueries,);
+      this.pendingQueries.push({
+        text: JSON.stringify(query,),
+        resolve,
+        reject,
+      },);
+    },);
+  }
+  sendPendingQueries = () => {
+    const queries = this.pendingQueries.sort((left, right,) => compareText(left.text, right.text,));
+    this.pendingQueries = [];
+    let batch = [];
+    for (const query of queries) {
+      if (batch.length > 0 && this.requestUrl([...batch, query,],).length > maximumUrlLength) {
+        this.send(batch,);
+        batch = [];
+      }
+      batch.push(query,);
+    }
+    this.send(batch,);
+  };
+  /** A single query goes out as `query`, which is answered with its rows rather than a list of one. */
+  requestUrl(queries,) {
     const url = new URL(this.url,);
-    url.searchParams.set('query', JSON.stringify(query,),);
-    const response = await fetchWithRetries(url.href,);
+    const [query,] = queries;
+    if (queries.length === 1 && query) url.searchParams.set('query', query.text,);
+    else url.searchParams.set('batch', `[${queries.map((pending) => pending.text).join(',',)}]`,);
+    return url.href;
+  }
+  async send(queries,) {
+    try {
+      const data2 = await this.fetchData(this.requestUrl(queries,),);
+      const results = queries.length === 1 ? [data2,] : data2;
+      if (!Array.isArray(results,) || results.length !== queries.length || !results.every(isServerQueryResult,)) {
+        throw new ServerDatabaseError('Query returned invalid response',);
+      }
+      results.forEach((result, index,) => queries[index]?.resolve(result,));
+    } catch (error) {
+      for (const query of queries) query.reject(error,);
+    }
+  }
+  async fetchData(url,) {
+    const response = await fetchWithRetries(url,);
     if (response.headers.get('content-type',)?.split(';', 1,)[0]?.trim().toLowerCase() !== 'application/json') {
       throw new ServerDatabaseError(`Query failed with status ${response.status}: Expected JSON response`,);
     }
@@ -44502,12 +44544,16 @@ var NetworkServerDatabase = class {
     return data2;
   }
 };
+function compareText(left, right,) {
+  if (left < right) return -1;
+  return left > right ? 1 : 0;
+}
 function isServerRichTextNode(value,) {
   if (isString(value,)) return true;
   if (isObject(value,) && isString(value.type,)) return true;
   return false;
 }
-function shouldBeNever(_,) {}
+function shouldBeNever$1(_,) {}
 var logger$1 = /* @__PURE__ */ getLogger('server database',);
 function renderServerRichText(node, components, mapModuleProp,) {
   if (typeof node === 'string') return node;
@@ -44542,7 +44588,7 @@ function renderServerRichText(node, components, mapModuleProp,) {
       return renderServerRichTextModule(node, Component22, components, mapModuleProp,);
     }
     default:
-      /* @__PURE__ */ shouldBeNever(node,);
+      /* @__PURE__ */ shouldBeNever$1(node,);
       return null;
   }
 }
@@ -48374,6 +48420,260 @@ var withFlowFX = (Component22) =>
     }
     return componentWithFlowEffect;
   },);
+function shouldBeNever(_,) {}
+function isMotionValueInitialValue(control, value,) {
+  switch (control.valueType) {
+    case 'number':
+      return typeof value === 'number' && Number.isFinite(value,);
+    case 'boolean':
+      return typeof value === 'boolean';
+    default:
+      /* @__PURE__ */ shouldBeNever(control,);
+      return false;
+  }
+}
+function getMotionValueInitialValue(control, value,) {
+  if (isMotionValueInitialValue(control, value,)) return value;
+  if (isMotionValueInitialValue(control, control.defaultValue,)) return control.defaultValue;
+  switch (control.valueType) {
+    case 'number':
+      return 0;
+    case 'boolean':
+      return false;
+    default:
+      /* @__PURE__ */ shouldBeNever(control,);
+      return 0;
+  }
+}
+var invalid = /* @__PURE__ */ Symbol('invalid',);
+var log = /* @__PURE__ */ getLogger('sanitize-control-values',);
+function isDeprecatedControl(control,) {
+  return control.type === 'fusednumber' || control.type === 'segmentedenum' || control.type === 'image' ||
+    control.type === 'componentinstance';
+}
+function isRenderableReactNode(value,) {
+  if (value === null || value === void 0) return true;
+  if (isString(value,) || isNumber(value,) || isBoolean(value,)) return true;
+  if (isArray(value,)) return value.every(isRenderableReactNode,);
+  if (isObject(value,) && value.$$typeof === /* @__PURE__ */ Symbol.for('react.portal',)) return true;
+  return React.isValidElement(value,);
+}
+function isReactComponentType(value,) {
+  if (isFunction(value,)) return true;
+  if (!isObject(value,)) return false;
+  return value.$$typeof === /* @__PURE__ */ Symbol.for('react.forward_ref',) ||
+    value.$$typeof === /* @__PURE__ */ Symbol.for('react.memo',) || value.$$typeof === /* @__PURE__ */ Symbol.for('react.lazy',);
+}
+function clampNumber(value, control,) {
+  if (isNumber(control.min,)) value = Math.max(value, control.min,);
+  if (isNumber(control.max,)) value = Math.min(value, control.max,);
+  return value;
+}
+function sanitizeArrayValue(control, value,) {
+  if (!isArray(value,)) return invalid;
+  const itemControl = control.control ?? control.propertyControl;
+  if (!isObject(itemControl,)) return invalid;
+  let result = value;
+  if (isDeprecatedControl(itemControl,)) return result;
+  for (let index = 0; index < result.length; index++) {
+    const item = result[index];
+    if (item === void 0 || item === null) continue;
+    const sanitizedItem = sanitizeDefinedControlValue(itemControl, item,);
+    if (sanitizedItem === invalid) return invalid;
+    if (Object.is(sanitizedItem, item,)) continue;
+    if (result === value) result = [...value,];
+    result[index] = sanitizedItem;
+  }
+  return result;
+}
+function sanitizeDefinedControlValue(control, value,) {
+  if (value === null && 'optional' in control && control.optional === true) return null;
+  switch (control.type) {
+    case 'boolean':
+      return isBoolean(value,) ? value : invalid;
+    case 'number':
+      return typeof value === 'number' && !Number.isNaN(value,) ? value : invalid;
+    case 'string':
+    case 'boxshadow':
+    case 'dimension':
+    case 'color':
+    case 'date':
+    case 'link':
+    case 'cursor':
+    case 'customcursor':
+    case 'file':
+    case 'pagescope':
+    case 'trackingid':
+    case 'collectionreference':
+      return isString(value,) ? value : invalid;
+    case 'padding':
+    case 'borderradius':
+    case 'gap':
+      return isString(value,) ? value : isNumber(value,) ? `${value}px` : invalid;
+    case 'enum':
+      return isArray(control.options,) && control.options.includes(value,) ? value : invalid;
+    case 'sharedtype':
+      if (!('definition' in control) || !isSharedEnum(control.definition,)) return invalid;
+      return control.definition.getValidValue(value,) ?? invalid;
+    case 'responsiveimage':
+      if (isString(value,)) {
+        return {
+          src: value,
+        };
+      }
+      return isObject(value,) && isString(value.src,) ? value : invalid;
+    case 'transition':
+      return value === null || isObject(value,) ? value : invalid;
+    case 'font':
+    case 'border':
+    case 'scrollsectionref':
+    case 'ref':
+      return isObject(value,) ? value : invalid;
+    case 'location':
+      return isObject(value,) && isObject(value.coordinate,) && isNumber(value.coordinate.latitude,) &&
+          isNumber(value.coordinate.longitude,)
+        ? value
+        : invalid;
+    case 'linkrelvalues':
+    case 'multicollectionreference':
+      return isArray(value,) && value.every(isString,) ? value : invalid;
+    case 'array':
+      return sanitizeArrayValue(control, value,);
+    case 'object':
+      if (!isObject(value,) || !isObject(control.controls,)) return invalid;
+      return sanitizeControlRecord(value, control.controls,);
+    case 'eventhandler':
+    case 'changehandler':
+      return isFunction(value,) ? value : invalid;
+    case 'richtext':
+    case 'slot':
+      return isRenderableReactNode(value,) ? value : invalid;
+    case 'vectorsetitem':
+      return isReactComponentType(value,) ? value : invalid;
+    case 'motionvalue':
+      if (isMotionValueInitialValue(control, value,)) return value;
+      if (isMotionValue2(value,) && isMotionValueInitialValue(control, value.get(),)) return value;
+      return invalid;
+    default:
+      return value;
+  }
+}
+var fallbacks = /* @__PURE__ */ new WeakMap();
+function sanitizeControlValue(control, value, reactDefault,) {
+  const unset = reactDefault === void 0 ? void 0 : null;
+  try {
+    if (isDeprecatedControl(control,)) return value;
+    if (value === void 0 && 'optional' in control && control.optional === true) return void 0;
+    const sanitized = value === void 0 ? invalid : sanitizeDefinedControlValue(control, value,);
+    if (sanitized !== invalid) return sanitized;
+    if (value === void 0) return getFallback(control, value, reactDefault, unset,);
+    log.debug(`Using a fallback for a ${typeof value} value of a ${control.type} control`,);
+    const cached = fallbacks.get(control,);
+    if (cached && Object.is(cached.reactDefault, reactDefault,)) return cached.value;
+    const fallback = getFallback(control, value, reactDefault, unset,);
+    fallbacks.set(control, {
+      reactDefault,
+      value: fallback,
+    },);
+    return fallback;
+  } catch (error) {
+    log.warn(`Could not check a value against its ${control.type} control`, error,);
+    return unset;
+  }
+}
+function getFallback(control, value, reactDefault, unset,) {
+  if ('defaultValue' in control && control.defaultValue !== void 0) {
+    const fallback = sanitizeDefinedControlValue(control, control.defaultValue,);
+    if (fallback !== invalid) return fallback;
+  }
+  if (reactDefault !== void 0) {
+    const fallback = sanitizeDefinedControlValue(control, reactDefault,);
+    if (fallback !== invalid) return fallback;
+  }
+  if ('optional' in control && control.optional === true) return unset;
+  switch (control.type) {
+    case 'motionvalue':
+      return getMotionValueInitialValue(control, void 0,);
+    case 'eventhandler':
+    case 'changehandler':
+      return value === void 0 && reactDefault === void 0 ? void 0 : noop;
+    case 'object':
+      if (!isObject(control.controls,)) return unset;
+      return getObjectFallback(control.controls,);
+    case 'array':
+    case 'slot':
+      return [];
+    case 'enum':
+      if (!isArray(control.options,) || control.options.length === 0) return unset;
+      return control.options[0];
+    case 'boolean':
+      return true;
+    case 'number':
+      return clampNumber(0, control,);
+    case 'string':
+    case 'richtext':
+    case 'boxshadow':
+      return '';
+    case 'dimension':
+      return '0';
+    case 'color':
+      return '#09F';
+    case 'cursor':
+      return 'default';
+    case 'padding':
+    case 'borderradius':
+    case 'gap':
+      return '0px';
+    default:
+      return unset;
+  }
+}
+function getObjectFallback(controls,) {
+  const fallback = {};
+  for (const key2 in controls) {
+    const control = controls[key2];
+    if (!isObject(control,)) continue;
+    const value = sanitizeControlValue(control, void 0,);
+    if (value !== void 0) fallback[key2] = value;
+  }
+  return fallback;
+}
+function sanitizeControlRecord(values, controls, defaults,) {
+  let updatedValues;
+  for (const key2 in controls) {
+    const control = controls[key2];
+    if (!isObject(control,)) continue;
+    const value = values[key2];
+    const defaultValue = defaults?.[key2];
+    const candidate = value === void 0 ? defaultValue : value;
+    if (candidate === void 0) continue;
+    const resolved = sanitizeControlValue(control, candidate, defaultValue,);
+    if (value === void 0 && Object.is(resolved, defaultValue,)) continue;
+    if (Object.is(resolved, value,)) continue;
+    updatedValues ??= {
+      ...values,
+    };
+    updatedValues[key2] = resolved;
+  }
+  return updatedValues ?? values;
+}
+function sanitizeControlValues(props, controls, reactDefaults,) {
+  if (!isObject(controls,)) return props;
+  return sanitizeControlRecord(props, controls, reactDefaults,);
+}
+function withSanitizedControlValues(Component22,) {
+  const ComponentWithSanitizedControlValues = React.forwardRef((props, ref,) => {
+    const sanitizedProps = sanitizeControlValues(asRecord(props,), getPropertyControls(Component22,), Component22.defaultProps,);
+    return /* @__PURE__ */ jsx(Component22, {
+      suppressHydrationWarning: true,
+      ...props,
+      ...sanitizedProps,
+      ref,
+    },);
+  },);
+  ComponentWithSanitizedControlValues.displayName = `WithSanitizedControlValues(${Component22.displayName || Component22.name})`;
+  return ComponentWithSanitizedControlValues;
+}
 function extractMappingFromInfo(info,) {
   const json = info.__FramerMetadata__.exports.default.annotations?.framerVariables;
   if (!json) return void 0;
@@ -53041,6 +53341,9 @@ function createKeyframes(effect, shouldReduceMotion,) {
 var emojiSplitRe = /* @__PURE__ */ (() => {
   return /\p{Regional_Indicator}{2}|\p{Emoji}\p{Emoji_Modifier}?\p{Variation_Selector}?(?:\u{200d}\p{Emoji}\p{Emoji_Modifier}?\p{Variation_Selector}?)*|./gu;
 })();
+var inheritedTextDecoration = {
+  textDecoration: 'inherit',
+};
 function tokenizeText(text, tokenization = 'character', elements, shouldReduceMotion, style2,) {
   if (shouldReduceMotion) {
     const ref = newOverrideableRef();
@@ -53065,6 +53368,7 @@ function tokenizeText(text, tokenization = 'character', elements, shouldReduceMo
             /* @__PURE__ */ jsx('span', {
               suppressHydrationWarning: true,
               style: {
+                ...inheritedTextDecoration,
                 whiteSpace: short ? 'nowrap' : 'unset',
               },
               children: word.match(emojiSplitRe,)?.map((char, i,) => {
@@ -53144,10 +53448,12 @@ function getInitialEffectStyle(canPlay, canAnimate2, effect, shouldReduceMotion,
         default:
           if (!canPlay || !canAnimate2) {
             return {
+              ...inheritedTextDecoration,
               display: 'inline-block',
             };
           }
           return {
+            ...inheritedTextDecoration,
             display: 'inline-block',
             opacity: effect.effect.opacity,
             filter: shouldReduceMotion ? void 0 : effect.effect.filter,
@@ -56907,6 +57213,7 @@ export {
   withParallaxTransform,
   withPath,
   withPerformanceMarks,
+  withSanitizedControlValues,
   withShape,
   withStyleAppearEffect,
   withTickerFX,
