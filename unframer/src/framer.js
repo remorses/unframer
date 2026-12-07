@@ -12743,7 +12743,7 @@ var namespace_exports = /* @__PURE__ */ __exportAll({
   Item: () => ReorderItem,
 },);
 
-// /:https://app.framerstatic.com/framer.CKT6jEEQ.mjs
+// /:https://app.framerstatic.com/framer.CuwzFRNa.mjs
 
 import React, {
   cloneElement as cloneElement3,
@@ -13696,6 +13696,29 @@ var CollectionUtilsCache = class {
     return this.callUtilsMethod('getContentLocaleIdByRecordId', recordId, locale,);
   }
 };
+var ServerDatabaseClientContext = /* @__PURE__ */ (() => {
+  const Context2 = createContext(void 0,);
+  Context2.displayName = 'ServerDatabaseClientContext';
+  return Context2;
+})();
+function ServerDatabaseClientProvider({
+  client,
+  children,
+},) {
+  return /* @__PURE__ */ jsx(ServerDatabaseClientContext.Provider, {
+    suppressHydrationWarning: true,
+    value: client,
+    children,
+  },);
+}
+function useOptionalServerDatabaseClient() {
+  return useContext(ServerDatabaseClientContext,);
+}
+function useServerDatabaseClient() {
+  const client = useOptionalServerDatabaseClient();
+  assert(client, 'Missing ServerDatabaseClient',);
+  return client;
+}
 function delay$1(ms,) {
   return new Promise((resolve) => {
     setTimeout(resolve, ms,);
@@ -14331,6 +14354,7 @@ function useLayoutDirection() {
 var shouldPreloadBasedOnUA = !isBot;
 function usePreloadRoute() {
   const collectionUtils = useCollectionUtils();
+  const serverDatabaseClient = useOptionalServerDatabaseClient();
   const {
     getRoute,
   } = useRouter();
@@ -14350,8 +14374,9 @@ function usePreloadRoute() {
       locale: linkContext.locale ?? activeLocale ?? void 0,
       locales,
       collectionUtils,
+      serverDatabaseClient,
     }, options,);
-  }, [getRoute, collectionUtils, activeLocale, locales,],);
+  }, [getRoute, collectionUtils, serverDatabaseClient, activeLocale, locales,],);
 }
 function useRoutePreloader(routeIds, enabled = true,) {
   const preload = usePreloadRoute();
@@ -14403,6 +14428,7 @@ async function loadRouteData(component, route, context, priority,) {
     locale: context.locale,
     priority,
     collectionUtils: context.collectionUtils,
+    serverDatabaseClient: context.serverDatabaseClient,
   };
   try {
     await loader.load({}, loaderContext,);
@@ -34071,7 +34097,7 @@ function ResetOuterLinkContext({
     children,
   },);
 }
-function useReplaceNestedLinks(children, scopeId, nodeId, href, propsAddedByLink, observerRef,) {
+function useReplaceNestedLinks(children, scopeId, nodeId, href, propsAddedByLink, trackLinkClick, observerRef,) {
   const outerLink = useContext(OuterLinkContext,);
   const furthestExternalComponent = useFurthestExternalComponent();
   const innerLink = useMemo(() => ({
@@ -34091,31 +34117,48 @@ function useReplaceNestedLinks(children, scopeId, nodeId, href, propsAddedByLink
   }, [currentRoute, href, router, locales,],);
   const isOnFramerCanvas = useIsOnFramerCanvas();
   const shouldReplaceLink = Boolean(!isOnFramerCanvas && outerLink?.nodeId && innerLink.nodeId,);
+  const openLink = useCallback2((inNewTab) => {
+    const {
+      href: resolvedHref,
+      rel,
+      target,
+      navigate,
+    } = propsAddedByLink;
+    if (!resolvedHref) return;
+    const track = () => void trackLinkClick?.(resolvedHref,);
+    if (inNewTab) {
+      track();
+      openExternalLink(resolvedHref, '', '_blank',);
+      return;
+    }
+    if (route) {
+      navigate?.(track,);
+      return;
+    }
+    track();
+    openExternalLink(resolvedHref, rel, target,);
+  }, [propsAddedByLink, route, trackLinkClick,],);
   const onClick = useCallback2((event) => {
     if (!propsAddedByLink.href) return;
     event.preventDefault();
     event.stopPropagation();
-    if (isCommandKeyPressed(event,)) {
-      openExternalLink(propsAddedByLink.href, '', '_blank',);
-      return;
-    }
-    if (route) propsAddedByLink.navigate?.();
-    else openExternalLink(propsAddedByLink.href, propsAddedByLink.rel, propsAddedByLink.target,);
-  }, [propsAddedByLink, route,],);
+    openLink(isCommandKeyPressed(event,),);
+  }, [propsAddedByLink, openLink,],);
   const onAuxClick = useCallback2((event) => {
     if (!propsAddedByLink.href) return;
+    if (!(event.button === 1)) return;
     event.preventDefault();
     event.stopPropagation();
-    openExternalLink(propsAddedByLink.href, '', '_blank',);
-  }, [propsAddedByLink,],);
+    openLink(true,);
+  }, [propsAddedByLink, openLink,],);
   const onKeyDown = useCallback2((event) => {
     if (!propsAddedByLink.href) return;
     if (event.key !== 'Enter') return;
     event.preventDefault();
     event.stopPropagation();
-    if (route) propsAddedByLink.navigate?.();
-    else openExternalLink(propsAddedByLink.href, propsAddedByLink.rel, propsAddedByLink.target,);
-  }, [propsAddedByLink, route,],);
+    if (event.repeat) return;
+    openLink(false,);
+  }, [propsAddedByLink, openLink,],);
   useRefEffect(observerRef, (node) => {
     if (node === null) return;
     if (!shouldReplaceLink) return;
@@ -35832,15 +35875,24 @@ var Link = /* @__PURE__ */ withChildrenCanSuspend(/* @__PURE__ */ forwardRef(fun
     return observeRouteForPreloading?.(node, preloadFn, `${_routeId}:${_locale?.id}:${JSON.stringify(_pathVariables,)}`, _navigationUrl,);
   }, [preloadFn, _routeId, _pathVariables, _locale, _navigationUrl, isOnFramerCanvas,],);
   const isInternalNavigation = Boolean(navigate,);
+  const shouldReplaceClickWithTap = Boolean(motionChild && isIOS(),);
   const replacedChildren = useCloneChildrenWithPropsAndRef(forwardedRef,).cloneAsArray(
     children,
     (childProps) =>
       cloneChildPropsWithAggregatedEvents(childProps, {
         ...restProps,
-        ...rebindEventHandlersIfNeeded(restPropsAddedByLink, motionChild, isInternalNavigation,),
+        ...rebindEventHandlersIfNeeded(restPropsAddedByLink, shouldReplaceClickWithTap, isInternalNavigation,),
       }, observerRef,),
   );
-  return useReplaceNestedLinks(replacedChildren, scopeId, nodeId, href, propsAddedByLink, observerRef,);
+  return useReplaceNestedLinks(
+    replacedChildren,
+    scopeId,
+    nodeId,
+    href,
+    propsAddedByLink,
+    shouldReplaceClickWithTap ? void 0 : trackLinkClick,
+    observerRef,
+  );
 },),);
 function cloneChildPropsWithAggregatedEvents(childProps, linkProps, observerRef,) {
   const mergedStyle = mergeStyles(childProps.style, linkProps.style,);
@@ -35872,10 +35924,16 @@ function cloneChildPropsWithAggregatedEvents(childProps, linkProps, observerRef,
     onTap: onTap || childOnTap
       ? (event, info,) => {
         if (isFunction(childOnTap,)) childOnTap?.(event, info,);
+        if (isTapOnNestedLinkInside(event.target, observerRef.current,)) return;
         onTap?.(event, info,);
       }
       : void 0,
   };
+}
+function isTapOnNestedLinkInside(target, link,) {
+  if (!(target instanceof Element)) return false;
+  const nestedLink = target.closest('[data-nested-link][href]',);
+  return Boolean(nestedLink && nestedLink !== link && link?.contains(nestedLink,),);
 }
 function mergeStyles(childStyle, linkStyle,) {
   const maybeChildStyle = isObject(childStyle,) ? childStyle : void 0;
@@ -35887,8 +35945,8 @@ function mergeStyles(childStyle, linkStyle,) {
     ...linkStyle,
   };
 }
-function rebindEventHandlersIfNeeded(linkProps, motionChild, isInternalNavigation,) {
-  if (!Boolean(motionChild && isIOS(),)) return linkProps;
+function rebindEventHandlersIfNeeded(linkProps, shouldReplaceClickWithTap, isInternalNavigation,) {
+  if (!shouldReplaceClickWithTap) return linkProps;
   const {
     onClick,
     ...restProps
@@ -36045,6 +36103,13 @@ async function calculateProofOfWork() {
       maxTime,
     },);
   },);
+}
+var submitPathPattern = /\/forms\/v1\/forms\/([^/]+)\/submit$/;
+function parseFormSaveId(action,) {
+  return submitPathPattern.exec(action,)?.[1];
+}
+function getFormFieldSchemaKey(saveId, nodeId,) {
+  return JSON.stringify(nodeId === void 0 ? [saveId,] : [saveId, nodeId,],);
 }
 var HONEYPOT_VERSION = '3';
 var COMMON_FIELD_NAMES = [
@@ -36294,6 +36359,7 @@ function openExternalLinkInCurrentTab(link, formRef,) {
   linkElement.remove();
 }
 var FormContext = /* @__PURE__ */ React.createContext(void 0,);
+var FormFieldSchemaContext = /* @__PURE__ */ React.createContext(void 0,);
 var FormContainer = /* @__PURE__ */ React.forwardRef(function FormContainer2({
   action,
   children,
@@ -36303,7 +36369,6 @@ var FormContainer = /* @__PURE__ */ React.forwardRef(function FormContainer2({
   onLoading,
   submitTrackingId,
   nodeId,
-  fieldSchemaHash,
   ...props
 }, forwardedRef,) {
   const formMarkerAttribute = 'data-framer-form';
@@ -36324,6 +36389,7 @@ var FormContainer = /* @__PURE__ */ React.forwardRef(function FormContainer2({
     locales,
   } = useLocaleInfo();
   const projectHash = useContext(FormContext,);
+  const fieldSchemaHashes = useContext(FormFieldSchemaContext,);
   const callbacks = React.useRef({
     onSuccess,
     onError,
@@ -36389,6 +36455,8 @@ var FormContainer = /* @__PURE__ */ React.forwardRef(function FormContainer2({
         submitTrackingId,
         activeLocale,
       },);
+      const saveId = parseFormSaveId(action,);
+      const fieldSchemaHash = saveId ? fieldSchemaHashes?.[getFormFieldSchemaKey(saveId, nodeId,)] : void 0;
       await submitForm(action, data2, fieldNames, projectHash, fieldSchemaHash,);
       startTransition2(() =>
         dispatch({
@@ -39227,26 +39295,6 @@ function usePrefetch() {
   if (!fetchClient) throw new Error('useFetchRequest must be used within a FetchClientProvider',);
   return React$1.useCallback((request) => fetchClient.prefetch(request,), [fetchClient,],);
 }
-var ServerDatabaseClientContext = /* @__PURE__ */ (() => {
-  const Context2 = createContext(void 0,);
-  Context2.displayName = 'ServerDatabaseClientContext';
-  return Context2;
-})();
-function ServerDatabaseClientProvider({
-  client,
-  children,
-},) {
-  return /* @__PURE__ */ jsx(ServerDatabaseClientContext.Provider, {
-    suppressHydrationWarning: true,
-    value: client,
-    children,
-  },);
-}
-function useServerDatabaseClient() {
-  const client = useContext(ServerDatabaseClientContext,);
-  assert(client, 'Missing ServerDatabaseClient',);
-  return client;
-}
 MotionGlobalConfig.WillChange = class extends WillChangeMotionValue {
   add(name,) {
     if (name === 'backgroundColor') return;
@@ -39260,6 +39308,7 @@ function PageRoot(props,) {
     environment: environment2,
     routeId,
     framerSiteId,
+    formFieldSchemaHashes,
     pathVariables,
     canonicalPathVariables,
     routes,
@@ -39305,32 +39354,36 @@ function PageRoot(props,) {
               children: /* @__PURE__ */ jsx(FormContext.Provider, {
                 suppressHydrationWarning: true,
                 value: framerSiteId,
-                children: /* @__PURE__ */ jsx(SnippetsProvider, {
+                children: /* @__PURE__ */ jsx(FormFieldSchemaContext.Provider, {
                   suppressHydrationWarning: true,
-                  loadSnippetsModule,
-                  serverDatabaseClient,
-                  children: /* @__PURE__ */ jsx(Router, {
+                  value: formFieldSchemaHashes,
+                  children: /* @__PURE__ */ jsx(SnippetsProvider, {
                     suppressHydrationWarning: true,
-                    initialRoute: routeId,
-                    initialPathVariables: pathVariables,
-                    initialCanonicalPathVariables: canonicalPathVariables,
-                    initialLocaleId: localeId,
-                    initialCollectionItemId,
-                    initialContentLocaleIdOverride,
-                    routes,
-                    collectionUtils,
-                    notFoundPage,
-                    locales,
-                    defaultPageStyle: defaultPageStyle ?? {
-                      minHeight: '100vh',
-                      width: 'auto',
-                    },
-                    preserveQueryParams,
-                    EditorBar,
-                    disableHistory,
-                    LayoutTemplate,
-                    siteCanonicalURL,
-                    adaptLayoutToTextDirection,
+                    loadSnippetsModule,
+                    serverDatabaseClient,
+                    children: /* @__PURE__ */ jsx(Router, {
+                      suppressHydrationWarning: true,
+                      initialRoute: routeId,
+                      initialPathVariables: pathVariables,
+                      initialCanonicalPathVariables: canonicalPathVariables,
+                      initialLocaleId: localeId,
+                      initialCollectionItemId,
+                      initialContentLocaleIdOverride,
+                      routes,
+                      collectionUtils,
+                      notFoundPage,
+                      locales,
+                      defaultPageStyle: defaultPageStyle ?? {
+                        minHeight: '100vh',
+                        width: 'auto',
+                      },
+                      preserveQueryParams,
+                      EditorBar,
+                      disableHistory,
+                      LayoutTemplate,
+                      siteCanonicalURL,
+                      adaptLayoutToTextDirection,
+                    },),
                   },),
                 },),
               },),
