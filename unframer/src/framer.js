@@ -12743,7 +12743,7 @@ var namespace_exports = /* @__PURE__ */ __exportAll({
   Item: () => ReorderItem,
 },);
 
-// /:https://app.framerstatic.com/framer.CuwzFRNa.mjs
+// /:https://app.framerstatic.com/framer.CUVceb3t.mjs
 
 import React, {
   cloneElement as cloneElement3,
@@ -35550,9 +35550,8 @@ function useTrackLinkClick({
     let targetCollectionItemId = null;
     if (targetRoute?.collectionId && pageLink.pathVariables) {
       const utils = collectionUtils?.get(targetRoute.collectionId,);
-      if (!utils) return;
       const [slug,] = Object.values(pageLink.pathVariables,);
-      if (isString(slug,)) {
+      if (utils && isString(slug,)) {
         const maybeCollectionItemId = utils.getRecordIdBySlug(slug, activeLocale || void 0,);
         targetCollectionItemId = (isPromise(maybeCollectionItemId,) ? await maybeCollectionItemId : maybeCollectionItemId) ?? null;
       }
@@ -38122,7 +38121,8 @@ async function prepareSyncLocaleMetadataAction({
     },);
     if (locale.id === 'default') xDefaultHref = href;
   }
-  if (xDefaultHref) {
+  const shouldGenerateHreflangLinks = hreflangLinks.length > 1;
+  if (xDefaultHref && shouldGenerateHreflangLinks) {
     hreflangLinks.push({
       href: xDefaultHref,
       hrefLang: 'x-default',
@@ -38130,7 +38130,7 @@ async function prepareSyncLocaleMetadataAction({
   }
   return () => {
     syncGeneratedCanonicalURL(generatedCanonicalURL, __unframerWindow2.location.href,);
-    syncGeneratedHreflangLinks(hreflangLinks,);
+    syncGeneratedHreflangLinks(shouldGenerateHreflangLinks ? hreflangLinks : [],);
   };
 }
 function useRouteLocaleContentSync({
@@ -44475,22 +44475,16 @@ function exponentialBackoffWithRandomFactor(retryCount, baseRetryDelay,) {
 }
 function isServerQueryResult(value,) {
   return Array.isArray(value,) &&
-    value.every((row) => isObject(row,) && Object.values(row,).every((value2) => value2 === null || isMaybeServerControlProp(value2,)));
+    value.every((row) => isObject(row,) && Object.values(row,).every((value2) => value2 === null || isServerControlProp(value2,)));
 }
-function isMaybeServerControlProp(value,) {
-  return isObject(value,) && typeof value.type === 'string' && (value.type === 'unsupported' || 'value' in value);
+function isServerControlProp(value,) {
+  return isObject(value,) && typeof value.type === 'string' && 'value' in value;
 }
 var ServerDatabaseError = class extends Error {
   constructor(...args) {
     const [message = 'error', ...rest] = args;
     super(`server database: ${message}`, ...rest,);
     this.name = 'ServerDatabaseError';
-  }
-};
-var UnsupportedQueryError = class extends ServerDatabaseError {
-  constructor(...args) {
-    const [message = 'error', ...rest] = args;
-    super(`unsupported: ${message}`, ...rest,);
   }
 };
 var maximumUrlLength = 8e3;
@@ -44712,10 +44706,6 @@ function mapRowFromServerControlProps(row, components,) {
 }
 function mapValueFromServerControlProp(value, components,) {
   if (value === null) return null;
-  if (value.type === 'unsupported') {
-    logger.warn(new UnsupportedQueryError('result type, returning null.',),);
-    return null;
-  }
   const {
     type,
   } = value;
@@ -44763,7 +44753,7 @@ function mapValueFromServerControlProp(value, components,) {
     case 'array':
       return mapArrayValue(propValue, components,);
     default:
-      logger.warn(new UnsupportedQueryError(`result type ${type}, returning null.`,),);
+      logger.warn(new ServerDatabaseError(`Unknown result type ${type}, returning null.`,),);
       return null;
   }
 }
