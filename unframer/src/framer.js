@@ -12743,7 +12743,7 @@ var namespace_exports = /* @__PURE__ */ __exportAll({
   Item: () => ReorderItem,
 },);
 
-// /:https://app.framerstatic.com/framer.CUVceb3t.mjs
+// /:https://app.framerstatic.com/framer.Dq9PYi_m.mjs
 
 import React, {
   cloneElement as cloneElement3,
@@ -15099,18 +15099,30 @@ function pushHistoryState(data2, url,) {
 }
 function useReplaceInitialState({
   disabled,
+  routes,
   routeId,
   initialPathVariables,
   initialLocaleId,
   initialContentLocaleId,
   initialCanonicalPathVariables,
 },) {
+  const initialized = useRef(false,);
+  const startupTraversal = useRef();
   useLayoutEffect(() => {
-    if (disabled) return;
+    if (disabled || initialized.current) return;
+    initialized.current = true;
+    const retainedHistoryState = readHistoryState();
+    if (retainedHistoryState && routes[retainedHistoryState.routeId]?.page) {
+      const navigation = performance.getEntriesByType?.('navigation',)[0];
+      if (navigation?.type === 'back_forward' && new URL(navigation.name,).pathname !== __unframerWindow2.location.pathname) {
+        startupTraversal.current = retainedHistoryState;
+        return;
+      }
+    }
     performance.mark('framer-history-set-initial-state',);
     const initialHash = __unframerWindow2.location.hash ? __unframerWindow2.location.hash.slice(1,) : void 0;
     replaceHistoryState({
-      ...readHistoryState(),
+      ...retainedHistoryState,
       routeId,
       hash: initialHash,
       pathVariables: initialPathVariables,
@@ -15119,8 +15131,9 @@ function useReplaceInitialState({
       canonicalPathVariables: initialCanonicalPathVariables,
     },);
   }, [],);
+  return startupTraversal;
 }
-function usePopStateHandler(scrollRestoration, currentRouteId, setCurrentRouteId,) {
+function usePopStateHandler(scrollRestoration, currentRouteId, setCurrentRouteId, startupTraversal,) {
   const startViewTransition2 = useViewTransition();
   const monitorNextPaintAfterRender = useMonitorNextPaintAfterRender('framer-route-change',);
   const {
@@ -15207,14 +15220,21 @@ function usePopStateHandler(scrollRestoration, currentRouteId, setCurrentRouteId
       scroll: scrollRestorationForFramerTraversal,
     },);
   }, [scrollRestorationForFramerTraversal,],);
-  useEffect2(() => {
+  useLayoutEffect(() => {
     __unframerWindow2.addEventListener('popstate', popStateHandler,);
     if (useNavigationAPI) __unframerWindow2.navigation.addEventListener('navigate', traversalHandler,);
+    if (startupTraversal?.current) {
+      const state = startupTraversal.current;
+      startupTraversal.current = void 0;
+      popStateHandler({
+        state,
+      },);
+    }
     return () => {
       __unframerWindow2.removeEventListener('popstate', popStateHandler,);
       if (useNavigationAPI) __unframerWindow2.navigation.removeEventListener('navigate', traversalHandler,);
     };
-  }, [popStateHandler, traversalHandler,],);
+  }, [popStateHandler, startupTraversal, traversalHandler,],);
 }
 async function handleRedirectForMissingPage(path,) {
   if (
@@ -33959,6 +33979,9 @@ function isInternalURL(href,) {
   if (href.startsWith('#',) || href.startsWith('/',) || href.startsWith('.',)) return true;
   return false;
 }
+function isServerEndpointPath(href,) {
+  return href.startsWith('/_framer/',);
+}
 function isValidURL(href, isInternal,) {
   try {
     const url = new URL(href,);
@@ -33969,7 +33992,7 @@ function isValidURL(href, isInternal,) {
 function getRouteFromPageLink(pageLink, router, currentRoute, locales,) {
   if (isString(pageLink,)) {
     const isInternal = isInternalURL(pageLink,);
-    if (!router.routes || !router.getRoute || !currentRoute || !isInternal) return;
+    if (!router.routes || !router.getRoute || !currentRoute || !isInternal || isServerEndpointPath(pageLink,)) return;
     const [pathnameWithQueryParams,] = pageLink.split('#', 2,);
     if (pathnameWithQueryParams === void 0) return;
     const [pathname,] = pathnameWithQueryParams.split('?', 2,);
@@ -35107,7 +35130,7 @@ function findMatchingRouteAttributesForWebPageLink(router, currentRoute, pageLin
 }
 function findMatchingRouteAttributesForResolvedPath(router, path, implicitPathVariables, locales,) {
   if (!router.routes || !router.getRoute) return;
-  if (!isInternalURL(path,)) return;
+  if (!isInternalURL(path,) || isServerEndpointPath(path,)) return;
   try {
     const [pathnameWithQueryParams, hash2,] = path.split('#', 2,);
     assert(pathnameWithQueryParams !== void 0, 'A href must have a defined pathname.',);
@@ -38273,8 +38296,9 @@ function Router({
   useMarkRouterEffects();
   const resolveRouteId = useMemo(() => createABTestingRouteIdResolver(routes,), [routes,],);
   const getRoute = useCallback2((routeId) => routes[resolveRouteId(routeId,)], [routes, resolveRouteId,],);
-  useReplaceInitialState({
+  const startupTraversal = useReplaceInitialState({
     disabled: disableHistory,
+    routes,
     routeId: initialRoute,
     initialPathVariables,
     initialLocaleId,
@@ -38284,10 +38308,6 @@ function Router({
   const startViewTransition2 = useViewTransition();
   const [dep, forceUpdate,] = useForceUpdate$1();
   const monitorNextPaintAfterRender = useMonitorNextPaintAfterRender('framer-route-change',);
-  const transitionFn = useMemo(() => {
-    if (!getLibraryFeatures().synchronousNavigationOnDesktop || !isDesktop()) return startTransition2;
-    return (fn) => fn();
-  }, [],);
   const isInitialNavigationRef = useRef(true,);
   const routerPathnameWithHashRef = useRef();
   const localeSwitchRequestIndexRef = useRef(0,);
@@ -38433,7 +38453,7 @@ function Router({
           },);
           startNavigation(
             () => {
-              startViewTransition2(currentRouteId2, currentRouteId2, () => transitionFn(forceUpdate,),);
+              startViewTransition2(currentRouteId2, currentRouteId2, () => startTransition2(forceUpdate,),);
             },
             nextRender,
             disableHistory ? void 0 : currentPath
@@ -38469,7 +38489,6 @@ function Router({
     startNavigation,
     startViewTransition2,
     monitorNextPaintAfterRender,
-    transitionFn,
     switchLocale2,
     collectionUtilsCache,
     siteCanonicalURL,
@@ -38510,12 +38529,12 @@ function Router({
       },);
       if (isHistoryTransition) {
         cancelPendingNavigation();
-        transitionFn(forceUpdate,);
+        startTransition2(forceUpdate,);
         return;
       }
       startNavigation(
         (signal) => {
-          startViewTransition2(currentRouteId2, routeId, () => transitionFn(forceUpdate,), signal,);
+          startViewTransition2(currentRouteId2, routeId, () => startTransition2(forceUpdate,), signal,);
         },
         nextRender,
         updateURL,
@@ -38530,11 +38549,10 @@ function Router({
       scheduleNavigationScroll,
       startNavigation,
       startViewTransition2,
-      transitionFn,
       cancelPendingNavigation,
     ],
   );
-  usePopStateHandler(scrollRestoration, currentRouteRef, setCurrentRouteId,);
+  usePopStateHandler(scrollRestoration, currentRouteRef, setCurrentRouteId, startupTraversal,);
   useEffect2(() => {
     if (disableHistory) return;
     const onHashChange = () => {
@@ -46162,6 +46180,7 @@ async function getPromiseWithFallback() {
   },);
 }
 function globalWaitForClickListener(event,) {
+  if (!event.isTrusted) return;
   if (event.button === 0) {
     performance.mark('pointerdown-listener',);
     globalWaitingForClickPromise = getPromiseWithFallback();
@@ -51704,8 +51723,8 @@ var PlainTextInput = /* @__PURE__ */ forwardRef(function FormPlainTextInput(prop
     onClear,
     ...rest
   } = props;
-  const normalizedExternalValue = normalizeValueForInputType(value ?? defaultValue, type,);
-  const [optimisticValue, setOptimisticValue, handleChange,] = useOptimisticValue(normalizedExternalValue ?? '', true, onChange,);
+  const normalizedExternalValue = normalizeValueForInputType(value ?? defaultValue, type,) ?? '';
+  const [optimisticValue, setOptimisticValue, handleChange,] = useOptimisticValue(normalizedExternalValue, true, onChange,);
   const setInputRef = useReplayPreHydrationInput(normalizedExternalValue,);
   const handleClear = useCallback2(() => {
     setOptimisticValue('',);
