@@ -4,9 +4,9 @@ import {
   defaultRichTextContainerStyle,
   injectCSSRule,
   maxListDigitsProperty
-} from "./chunk-HFIAPRPQ.js";
+} from "./chunk-7VTPZOVL.js";
 
-// /:https://app.framerstatic.com/chunk.Dn7cEAG-.mjs
+// /:https://app.framerstatic.com/chunk.Dx7DFzqq.mjs
 function LazyProp(factory) {
   let initialized = false;
   let value;

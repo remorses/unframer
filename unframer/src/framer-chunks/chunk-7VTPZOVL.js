@@ -1,4 +1,4 @@
-// /:https://app.framerstatic.com/chunk.D9G67Lot.mjs
+// /:https://app.framerstatic.com/chunk.CokvX8Ng.mjs
 import React from "react";
 var __unframerWindow = typeof window !== "undefined" ? window : void 0;
 var __unframerNavigator = typeof __unframerWindow !== "undefined" ? navigator : void 0;
@@ -161,6 +161,34 @@ var mockWindow = {
   __framer_events: []
 };
 var safeWindow = !isWindow ? mockWindow : __unframerWindow;
+var announceDivs = {};
+var previousAnnouncements = /* @__PURE__ */ new WeakMap();
+function announce(message, priority) {
+  if (!message) return;
+  if (document.ariaNotify) {
+    document.ariaNotify(message, { priority });
+    return;
+  }
+  let region = announceDivs[priority];
+  if (!region?.isConnected) {
+    region = document.createElement("div");
+    region.setAttribute("aria-live", priority === "high" ? "assertive" : "polite");
+    region.setAttribute("aria-atomic", "true");
+    Object.assign(region.style, {
+      position: "absolute",
+      transform: "scale(0)"
+    });
+    document.body.append(region);
+    announceDivs[priority] = region;
+  }
+  const announceDiv = region;
+  announceDiv.textContent = "";
+  setTimeout(() => {
+    const text = previousAnnouncements.get(announceDiv) === message ? `${message}\xA0` : message;
+    announceDiv.textContent = text;
+    previousAnnouncements.set(announceDiv, text);
+  }, 60);
+}
 function isScreenshotFramerHost() {
   return safeWindow.location.origin === "https://screenshot.framer.invalid";
 }
@@ -501,36 +529,118 @@ function requiredValidationMessage(element) {
   empty.required = true;
   return empty.validationMessage;
 }
+var validatingForms = /* @__PURE__ */ new WeakSet();
 function useCustomValidity({ controlRef, onValid, onInvalid, onChange, onBlur, onFocus }) {
   const invalidRef = React.useRef(false);
   const ownedMessageRef = React.useRef();
+  const descriptionRef = React.useRef();
+  const descriptionId = React.useId();
+  const ariaInvalidRef = React.useRef();
+  const updateAriaInvalid = React.useCallback((element, invalid) => {
+    const owned = ariaInvalidRef.current;
+    if (invalid) {
+      const value = element.getAttribute("aria-invalid");
+      if (owned?.element !== element || value !== "true") ariaInvalidRef.current = {
+        element,
+        value
+      };
+      if (value !== "true") element.setAttribute("aria-invalid", "true");
+    } else if (owned) {
+      if (owned.element === element && element.getAttribute("aria-invalid") === "true") {
+        if (owned.value === null) element.removeAttribute("aria-invalid");
+        else if (owned.value !== "true") element.setAttribute("aria-invalid", owned.value);
+      }
+      ariaInvalidRef.current = void 0;
+    }
+  }, []);
+  const updateDescription = React.useCallback((element, invalid) => {
+    let description = descriptionRef.current;
+    const ids = (element.getAttribute("aria-describedby") ?? "").split(/\s+/u).filter((id) => id && id !== descriptionId);
+    if (invalid) {
+      if (!description) {
+        description = element.ownerDocument.createElement("div");
+        description.id = descriptionId;
+        description.hidden = true;
+        element.ownerDocument.body.append(description);
+        descriptionRef.current = description;
+      }
+      if (description.textContent !== element.validationMessage) description.textContent = element.validationMessage;
+      ids.push(descriptionId);
+    } else {
+      description?.remove();
+      descriptionRef.current = void 0;
+    }
+    const describedBy = ids.join(" ");
+    if (describedBy && element.getAttribute("aria-describedby") !== describedBy) element.setAttribute("aria-describedby", describedBy);
+    else if (!describedBy && element.hasAttribute("aria-describedby")) element.removeAttribute("aria-describedby");
+  }, [descriptionId]);
   const updateValidity = React.useCallback((element, markInvalid = false) => {
     if (!element.willValidate) return false;
     const previous = ownedMessageRef.current;
     const hasExternalError = element.validity.customError && !(previous?.element === element && previous.message === element.validationMessage);
     const wasInvalid = invalidRef.current;
     const hasWhitespace = hasRequiredWhitespaceValue(element);
-    invalidRef.current = markInvalid || wasInvalid && (hasWhitespace || hasExternalError || isInvalid(element.validity));
     if (hasExternalError) ownedMessageRef.current = void 0;
     else {
-      const message = invalidRef.current ? " " : hasWhitespace ? requiredValidationMessage(element) : "";
+      const message = hasWhitespace ? requiredValidationMessage(element) : "";
       if (message || element.validity.customError) element.setCustomValidity(message);
       ownedMessageRef.current = message ? {
         element,
         message
       } : void 0;
     }
+    invalidRef.current = markInvalid || wasInvalid && !element.validity.valid;
+    updateAriaInvalid(element, invalidRef.current);
+    if (wasInvalid || invalidRef.current) updateDescription(element, invalidRef.current);
     return wasInvalid && !invalidRef.current;
+  }, [updateAriaInvalid, updateDescription]);
+  React.useEffect(function cleanUpDescription() {
+    return () => {
+      descriptionRef.current?.remove();
+      descriptionRef.current = void 0;
+    };
   }, []);
-  React.useEffect(() => {
+  React.useEffect(function synchronizeValidity() {
     const element = controlRef.current;
-    if (element && updateValidity(element)) onValid?.();
+    if (!element) {
+      descriptionRef.current?.remove();
+      descriptionRef.current = void 0;
+      return;
+    }
+    if (updateValidity(element)) onValid?.();
   });
   const handleInvalid = React.useCallback((e) => {
+    const input = e.currentTarget;
+    const form = input.form ?? input;
+    const firstInvalid = e.type === "invalid" && !validatingForms.has(form);
+    if (firstInvalid) {
+      validatingForms.add(form);
+      const cancelInvalid = (event) => {
+        const target = event.target;
+        if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) {
+          if ((target.form ?? target) === form) event.preventDefault();
+        }
+      };
+      const document2 = input.ownerDocument;
+      if (onInvalid) {
+        form.addEventListener("invalid", cancelInvalid, true);
+        document2.addEventListener("invalid", cancelInvalid, true);
+      }
+      setTimeout(() => {
+        validatingForms.delete(form);
+        form.removeEventListener("invalid", cancelInvalid, true);
+        document2.removeEventListener("invalid", cancelInvalid, true);
+      }, 0);
+    }
     if (!onInvalid) return;
-    if (invalidRef.current) return;
-    updateValidity(e.currentTarget, true);
-    e.currentTarget.reportValidity();
+    e.preventDefault();
+    const wasInvalid = invalidRef.current;
+    updateValidity(input, true);
+    if (firstInvalid) {
+      if (input.ownerDocument.activeElement === input) announce(input.validationMessage, "high");
+      input.focus();
+    }
+    if (wasInvalid) return;
     onInvalid(e);
   }, [onInvalid, updateValidity]);
   const handleChange = React.useCallback((e) => {
@@ -686,6 +796,7 @@ export {
   assert,
   assertNever,
   safeWindow,
+  announce,
   isScreenshotFramerHost,
   RenderEnvironment,
   executeInRenderEnvironment,
@@ -715,3 +826,4 @@ export {
   maxListDigitsProperty,
   getMaxListDigits
 };
+//! Credit to Astro | MIT License

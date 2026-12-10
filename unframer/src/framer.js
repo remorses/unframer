@@ -1,5 +1,6 @@
 import {
   addUTMTagsToFormData,
+  announce,
   assert,
   assertNever,
   css,
@@ -54,7 +55,7 @@ import {
   supportsRequestIdleCallback,
   useCustomValidity,
   useRenderEnvironment,
-} from './framer-chunks/chunk-HFIAPRPQ.js';
+} from './framer-chunks/chunk-7VTPZOVL.js';
 
 // /:https://app.framerstatic.com/chunk.C4BJMiCP.mjs
 import * as React$1 from 'react';
@@ -12743,7 +12744,7 @@ var namespace_exports = /* @__PURE__ */ __exportAll({
   Item: () => ReorderItem,
 },);
 
-// /:https://app.framerstatic.com/framer.Dq9PYi_m.mjs
+// /:https://app.framerstatic.com/framer.ByKQxOe6.mjs
 
 import React, {
   cloneElement as cloneElement3,
@@ -12755,7 +12756,7 @@ import React, {
   useSyncExternalStore as useSyncExternalStore2,
   useTransition,
 } from 'react';
-import ReactDOM, { createPortal, } from 'react-dom';
+import ReactDOM, { createPortal, flushSync, } from 'react-dom';
 var __unframerWindow2 = typeof window !== 'undefined' ? window : void 0;
 var __unframerNavigator2 = typeof __unframerWindow2 !== 'undefined' ? navigator : void 0;
 var lazyModulesCache = /* @__PURE__ */ new Map();
@@ -13724,6 +13725,7 @@ function delay$1(ms,) {
     setTimeout(resolve, ms,);
   },);
 }
+var FORCE_SHOW_EDITORBAR_LOCALSTORAGE_KEY = '__framer_force_showing_editorbar_since';
 function getNavigator() {
   return typeof __unframerNavigator2 !== 'undefined' ? __unframerNavigator2 : void 0;
 }
@@ -14927,27 +14929,8 @@ function syncGeneratedHreflangLinks(links,) {
     }
   },);
 }
-var announceDiv;
 var announceNavigation = () => {
-  const title = document.title;
-  if (!title) return;
-  if (document.ariaNotify) {
-    document.ariaNotify(title, {
-      priority: 'high',
-    },);
-    return;
-  }
-  if (!announceDiv) {
-    announceDiv = document.createElement('div',);
-    announceDiv.setAttribute('aria-live', 'assertive',);
-    announceDiv.setAttribute('aria-atomic', 'true',);
-    announceDiv.style.position = 'absolute';
-    announceDiv.style.transform = 'scale(0)';
-    document.body.append(announceDiv,);
-  }
-  setTimeout(() => {
-    announceDiv.textContent = title;
-  }, 60,);
+  announce(document.title, 'high',);
 };
 function useAfterPaintEffect(effectFn, deps, options, useEffectFn = useLayoutEffect,) {
   useEffectFn(() => {
@@ -23527,10 +23510,10 @@ var CSSCollector = class {
 };
 var cssCollector = /* @__PURE__ */ new CSSCollector();
 var libraryCSSRules;
-import { getCombinedCSSRules as unframerGetCombinedCSSRules } from './framer-chunks/chunk.Dn7cEAG--553VDMJI.js';
+import { getCombinedCSSRules as unframerGetCombinedCSSRules } from './framer-chunks/chunk.Dx7DFzqq-OTKF2V3Q.js';
 var getLoadedLibraryCSS = unframerGetCombinedCSSRules;
 function loadLibraryCSSRules() {
-    return libraryCSSRules ??= import('./framer-chunks/chunk.Dn7cEAG--553VDMJI.js').then((module) => {
+    return libraryCSSRules ??= import('./framer-chunks/chunk.Dx7DFzqq-OTKF2V3Q.js').then((module) => {
     getLoadedLibraryCSS = module.getCombinedCSSRules;
     if (isBrowser$12()) for (const rule of getLoadedLibraryCSS()) injectCSSRule(rule, void 0,);
     return module;
@@ -36423,6 +36406,72 @@ var FormContainer = /* @__PURE__ */ React.forwardRef(function FormContainer2({
     onLoading,
   };
   const submissionInProgressRef = React.useRef(false,);
+  const hadFocusOnSubmitRef = React.useRef(false,);
+  React.useEffect(function announceFormStatus() {
+    const message = {
+      pending: 'Submitting form',
+      success: 'Form submitted',
+      error: 'Form submission failed',
+      incomplete: '',
+      complete: '',
+    }[state.state];
+    if (!message) return;
+    announce(message, 'normal',);
+  }, [state.state,],);
+  React.useEffect(function recoverFormFocus() {
+    if (state.state !== 'pending' && state.state !== 'success' && state.state !== 'error') return;
+    const hadFocus = hadFocusOnSubmitRef.current;
+    hadFocusOnSubmitRef.current = false;
+    const form = formRef.current;
+    if (!hadFocus || state.state === 'success' && redirectUrl || !form?.isConnected) return;
+    const focusedElement = document.activeElement;
+    function recoverLostFocus() {
+      if (!form?.isConnected || document.activeElement && document.activeElement !== document.body) return;
+      const heading = Array.from(form.querySelectorAll('h1, h2, h3, h4, h5, h6, [role=heading]',),).find((element) =>
+        element.checkVisibility?.({
+          visibilityProperty: true,
+        },) ?? element.getClientRects().length > 0
+      );
+      function focusTarget(target,) {
+        const addedTabIndex = !target.hasAttribute('tabindex',);
+        const outline = target.style.outline;
+        if (addedTabIndex) {
+          target.tabIndex = -1;
+          target.style.outline = 'none';
+        }
+        target.focus({
+          preventScroll: true,
+        },);
+        if (document.activeElement === target) return true;
+        if (addedTabIndex) {
+          target.removeAttribute('tabindex',);
+          target.style.outline = outline;
+        }
+        return false;
+      }
+      if (!heading || !focusTarget(heading,)) focusTarget(form,);
+    }
+    if (!focusedElement || focusedElement === document.body) {
+      recoverLostFocus();
+      return;
+    }
+    if (focusedElement === form || !form.contains(focusedElement,)) return;
+    const observer2 = new MutationObserver(() => {
+      if (focusedElement.isConnected) return;
+      stopObserving();
+      recoverLostFocus();
+    },);
+    function stopObserving() {
+      observer2.disconnect();
+      document.removeEventListener('focusin', stopObserving,);
+    }
+    observer2.observe(form, {
+      childList: true,
+      subtree: true,
+    },);
+    document.addEventListener('focusin', stopObserving,);
+    return stopObserving;
+  }, [state.state, redirectUrl,],);
   async function redirectTo(link,) {
     if (isString(link,)) {
       const matchingRoute = findMatchingRouteAttributesForResolvedPath(router, link, implicitPathVariables, locales,);
@@ -36454,6 +36503,7 @@ var FormContainer = /* @__PURE__ */ React.forwardRef(function FormContainer2({
   async function submit(form,) {
     if (!action || !projectHash || submissionInProgressRef.current) return;
     submissionInProgressRef.current = true;
+    hadFocusOnSubmitRef.current = form.contains(document.activeElement,);
     convertHoneypotFieldsForSubmission();
     const data2 = new FormData(form,);
     const fieldNames = getFormFieldNames(form,);
@@ -36480,6 +36530,7 @@ var FormContainer = /* @__PURE__ */ React.forwardRef(function FormContainer2({
       const saveId = parseFormSaveId(action,);
       const fieldSchemaHash = saveId ? fieldSchemaHashes?.[getFormFieldSchemaKey(saveId, nodeId,)] : void 0;
       await submitForm(action, data2, fieldNames, projectHash, fieldSchemaHash,);
+      hadFocusOnSubmitRef.current = form.contains(document.activeElement,);
       startTransition2(() =>
         dispatch({
           type: 'success',
@@ -36488,6 +36539,7 @@ var FormContainer = /* @__PURE__ */ React.forwardRef(function FormContainer2({
       callbacks.current.onSuccess?.();
       if (redirectUrl) await redirectTo(redirectUrl,);
     } catch (error) {
+      hadFocusOnSubmitRef.current = form.contains(document.activeElement,);
       startTransition2(() =>
         dispatch({
           type: 'error',
@@ -36529,6 +36581,7 @@ var FormContainer = /* @__PURE__ */ React.forwardRef(function FormContainer2({
     ...props,
     method: 'post',
     'data-framer-form': '',
+    'aria-busy': state.state === 'pending' ? true : props['aria-busy'],
     onSubmit: stateCanSubmitForm(state,) ? handleSubmit : preventDefault,
     onKeyDown: handleKeyDown,
     onChange: checkValidity,
@@ -36606,7 +36659,6 @@ function responseHasError(response,) {
   return typeof response === 'object' && response !== null && 'error' in response && isObject(response.error,) &&
     'message' in response.error && typeof response.error.message === 'string';
 }
-var FORCE_SHOW_EDITORBAR_LOCALSTORAGE_KEY = '__framer_force_showing_editorbar_since';
 var IgnoreErrors = class extends Component2 {
   state = {
     error: void 0,
@@ -51727,9 +51779,10 @@ var PlainTextInput = /* @__PURE__ */ forwardRef(function FormPlainTextInput(prop
   const [optimisticValue, setOptimisticValue, handleChange,] = useOptimisticValue(normalizedExternalValue, true, onChange,);
   const setInputRef = useReplayPreHydrationInput(normalizedExternalValue,);
   const handleClear = useCallback2(() => {
-    setOptimisticValue('',);
+    flushSync(() => setOptimisticValue('',));
+    setInputRef.current?.focus();
     if (onClear) startTransition2(() => onClear());
-  }, [onClear, setOptimisticValue,],);
+  }, [onClear, setOptimisticValue, setInputRef,],);
   const eventHandlers = useCustomValidity({
     controlRef: setInputRef,
     onValid,
@@ -51995,7 +52048,6 @@ var styles$2 = /* @__PURE__ */ (() => [
     cursor: 'pointer',
     color: css.variable('--framer-input-placeholder-color',),
     transition: 'color 0.15s ease',
-    outline: 'none',
   },),
   css(`.${clearButtonClassName}:hover, .${clearButtonClassName}:focus-visible`, {
     color: css.variable('--framer-input-font-color',),
@@ -52189,7 +52241,7 @@ var Select = /* @__PURE__ */ React.forwardRef(function Select2(props, measureRef
   const isControlled = !isCanvas && value !== void 0;
   const externalValue = value ?? '';
   const [optimisticValue, , handleChange,] = useOptimisticValue(externalValue, isControlled, onChange,);
-  const setSelectRef = useReplayPreHydrationInput(isControlled ? externalValue : defaultValue,);
+  const setSelectRef = useReplayPreHydrationInput(getSelectedOptionValue(isControlled ? externalValue : defaultValue, selectOptions,),);
   const eventHandlers = useCustomValidity({
     controlRef: setSelectRef,
     onValid,
@@ -52239,7 +52291,7 @@ var Select = /* @__PURE__ */ React.forwardRef(function Select2(props, measureRef
           case 'option':
             return /* @__PURE__ */ jsx('option', {
               suppressHydrationWarning: true,
-              value: option.value ?? option.title,
+              value: getOptionValue(option,),
               disabled: option.disabled,
               children: option.title ?? option.value,
             }, index,);
@@ -52250,6 +52302,20 @@ var Select = /* @__PURE__ */ React.forwardRef(function Select2(props, measureRef
     }, isCanvas ? serializeDefaultValue(defaultValue,) : void 0,),
   },);
 },);
+function getOptionValue(option,) {
+  return option.value ?? option.title ?? '';
+}
+function getSelectedOptionValue(value, selectOptions,) {
+  const expectedValue = value === void 0 ? void 0 : String(value,);
+  let firstEnabledValue;
+  for (const option of selectOptions ?? []) {
+    if (option.type !== 'option') continue;
+    const optionValue = getOptionValue(option,);
+    if (optionValue === expectedValue) return optionValue;
+    if (firstEnabledValue === void 0 && !option.disabled) firstEnabledValue = optionValue;
+  }
+  return firstEnabledValue ?? '';
+}
 function serializeDefaultValue(defaultValue,) {
   if (defaultValue === void 0) return '__undefined__';
   if (isNumber(defaultValue,)) return String(defaultValue,);
@@ -55256,6 +55322,7 @@ function TickerItem({
       ...props.style,
       width: width ?? 'fit-content',
       height: height ?? 'fit-content',
+      alignSelf: width === 'auto' || height === 'auto' ? 'stretch' : void 0,
     },
     children,
   },);
@@ -57285,7 +57352,6 @@ export {
   wrap,
   yieldToMain,
 };
-//! Credit to Astro | MIT License
 /**
  * @license Emotion v11.0.0
  * MIT License
