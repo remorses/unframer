@@ -12744,7 +12744,7 @@ var namespace_exports = /* @__PURE__ */ __exportAll({
   Item: () => ReorderItem,
 },);
 
-// /:https://app.framerstatic.com/framer.ByKQxOe6.mjs
+// /:https://app.framerstatic.com/framer.8xHTD-fc.mjs
 
 import React, {
   cloneElement as cloneElement3,
@@ -35500,6 +35500,12 @@ async function resolveSlugs(unresolvedPathSlugs, unresolvedHashSlugs, activeLoca
   };
 }
 function resolveSlugsWithSuspense(unresolvedPathSlugs, unresolvedHashSlugs, activeLocale, collectionUtils, promises = [],) {
+  if (RenderTarget.current() === RenderTarget.canvas) {
+    return {
+      path: void 0,
+      hash: void 0,
+    };
+  }
   function handleSlugs(unresolvedSlugs,) {
     if (!unresolvedSlugs) return;
     const result2 = {};
@@ -37664,7 +37670,9 @@ function pushSamePageHashState(routeId, route, options, beforePush,) {
 var lastScrollPositionReplaceStateTime = 0;
 var legacySafariScrollPositionReplaceStateInterval = 500;
 var modernSafariScrollPositionReplaceStateInterval = 200;
-function getSafariScrollPositionReplaceStateInterval() {
+var defaultScrollPositionReplaceStateInterval = 100;
+function getScrollPositionReplaceStateInterval() {
+  if (!isSafari()) return defaultScrollPositionReplaceStateInterval;
   return safariVersion() >= 17 ? modernSafariScrollPositionReplaceStateInterval : legacySafariScrollPositionReplaceStateInterval;
 }
 function setupScrollRestoration(trackScrollPosition = updateScrollPosition,) {
@@ -37672,10 +37680,8 @@ function setupScrollRestoration(trackScrollPosition = updateScrollPosition,) {
     if (!event.persisted) return;
     restoreScrollPosition();
   };
-  if (isSafari()) {
-    __unframerWindow2.addEventListener('pageshow', restoreFromBackForwardCache,);
-    lastScrollPositionReplaceStateTime = Date.now() - getSafariScrollPositionReplaceStateInterval();
-  }
+  if (isSafari()) __unframerWindow2.addEventListener('pageshow', restoreFromBackForwardCache,);
+  lastScrollPositionReplaceStateTime = Date.now() - getScrollPositionReplaceStateInterval();
   const enableBrowserScrollRestoration = disableBrowserScrollRestoration();
   const cleanupTracking = setupContinuousScrollTracking(trackScrollPosition,);
   return function cleanup() {
@@ -37716,13 +37722,13 @@ function replaceScrollPositionForCurrentEntry(position,) {
     ...currentState,
     scrollPosition: position,
   },);
-  if (isSafari()) lastScrollPositionReplaceStateTime = Date.now();
+  lastScrollPositionReplaceStateTime = Date.now();
 }
 function updateScrollPosition(position, flush = false,) {
   const savedPosition = getSavedScrollPosition();
   if (!(!savedPosition || savedPosition.x !== position.x || savedPosition.y !== position.y)) return;
-  if (isSafari() && !flush) {
-    const scrollPositionReplaceStateInterval = getSafariScrollPositionReplaceStateInterval();
+  if (!flush) {
+    const scrollPositionReplaceStateInterval = getScrollPositionReplaceStateInterval();
     if (Date.now() - lastScrollPositionReplaceStateTime < scrollPositionReplaceStateInterval) return;
   }
   replaceScrollPositionForCurrentEntry(position,);
@@ -37779,8 +37785,7 @@ function setupScrollEndFallbackTracking(onScrollEnd,) {
     }
     clearTimeout(timeoutId,);
     scheduledEntryId = currentEntryId;
-    const quietPeriod = isSafari() ? getSafariScrollPositionReplaceStateInterval() : 100;
-    timeoutId = __unframerWindow2.setTimeout(trackScrollPosition, quietPeriod,);
+    timeoutId = __unframerWindow2.setTimeout(trackScrollPosition, getScrollPositionReplaceStateInterval(),);
   };
   __unframerWindow2.addEventListener('scroll', scrollHandler,);
   return function cleanup() {
@@ -44665,6 +44670,25 @@ function compareText(left, right,) {
   if (left < right) return -1;
   return left > right ? 1 : 0;
 }
+function getChainedLocaleIds(locale,) {
+  const chainedLocaleIds = [];
+  for (
+    const {
+      id: id2,
+    } of walkLocaleFallbackChain(locale,)
+  ) {
+    if (id2 === 'default') continue;
+    chainedLocaleIds.push(id2,);
+  }
+  return chainedLocaleIds;
+}
+function* walkLocaleFallbackChain(locale,) {
+  let current2 = locale;
+  while (current2) {
+    yield current2;
+    current2 = current2.fallback;
+  }
+}
 function isServerRichTextNode(value,) {
   if (isString(value,)) return true;
   if (isObject(value,) && isString(value.type,)) return true;
@@ -44914,6 +44938,46 @@ var ServerDatabaseClient = class {
     this.cache.set(cacheKey, value,);
     return value;
   }
+  /**
+   * The `CollectionUtils` of a collection of a site that reads CMS data from the server database, which look up
+   * the items there.
+   */
+  getCollectionUtils(collectionId, slugFieldId,) {
+    const alias = 'value';
+    const lookUp = async (locale, selectedFieldPath, matchedFieldPath, matchedValue,) => {
+      const [row,] = await this.query({
+        collectionId,
+        columns: [{
+          alias,
+          fieldPath: selectedFieldPath,
+        },],
+        orderBy: [],
+        filters: {
+          operator: 'all',
+          conditions: [{
+            fieldPath: matchedFieldPath,
+            transforms: [{
+              name: 'equals',
+              value: matchedValue,
+            },],
+          },],
+        },
+        offset: 0,
+        limit: 1,
+        chainedLocaleIds: getChainedLocaleIds(locale ?? null,),
+      },).readAsync();
+      const value = row?.[alias];
+      return isString(value,) ? value : void 0;
+    };
+    return {
+      getSlugByRecordId: (recordId, locale,) => lookUp(locale, [slugFieldId,], [], recordId,),
+      getRecordIdBySlug: (slug, locale,) => lookUp(locale, [], [slugFieldId,], slug,),
+      getContentLocaleIdByRecordId: async (recordId, locale,) => {
+        const contentLocaleId = await lookUp(locale, ['contentLocaleId',], [], recordId,);
+        return contentLocaleId === (locale?.id ?? 'default') ? void 0 : contentLocaleId;
+      },
+    };
+  }
   /** Starts loading the query result so that `query(...).use()` doesn't suspend. */
   preload(query,) {
     return this.query(query,).preload();
@@ -44921,25 +44985,6 @@ var ServerDatabaseClient = class {
 };
 function createServerDatabaseClient(config, options,) {
   return new ServerDatabaseClient(new NetworkServerDatabase(config,), options,);
-}
-function getChainedLocaleIds(locale,) {
-  const chainedLocaleIds = [];
-  for (
-    const {
-      id: id2,
-    } of walkLocaleFallbackChain(locale,)
-  ) {
-    if (id2 === 'default') continue;
-    chainedLocaleIds.push(id2,);
-  }
-  return chainedLocaleIds;
-}
-function* walkLocaleFallbackChain(locale,) {
-  let current2 = locale;
-  while (current2) {
-    yield current2;
-    current2 = current2.fallback;
-  }
 }
 function useServerData(pageQuery,) {
   const [rows = [],] = useServerDataPages([pageQuery,],);
@@ -45047,17 +45092,29 @@ function useLoadMoreControls({
     loadMore: useCallback2(() => loadNextPage(knownMinimumPageCount,), [loadNextPage, knownMinimumPageCount,],),
   };
 }
-var maximumLimit = 5001;
+function getPageSize(pagination,) {
+  return Math.min(pagination.pageSize, 5e3,);
+}
+function getPageQuery(query, pagination, pageIndex,) {
+  const {
+    startOffset = 0,
+    maximumItemCount = Infinity,
+  } = pagination;
+  const pageSize = getPageSize(pagination,);
+  const itemCountBeforePage = pageSize * pageIndex;
+  const remainingItemCount = Math.max(0, maximumItemCount - itemCountBeforePage,);
+  return {
+    ...query,
+    offset: startOffset + itemCountBeforePage,
+    limit: Math.min(pageSize + 1, remainingItemCount,),
+  };
+}
 function usePaginatedServerData(query, pagination, hash2,) {
   const pageState = useLoadMorePageState(hash2, true,);
-  const pageSize = Math.min(pagination.pageSize, maximumLimit - 1,);
+  const pageSize = getPageSize(pagination,);
   const pageQueries = Array.from({
     length: pageState.currentPage,
-  }, (_, pageIndex,) =>
-    getPageQuery(query, {
-      ...pagination,
-      pageSize,
-    }, pageIndex,),);
+  }, (_, pageIndex,) => getPageQuery(query, pagination, pageIndex,),);
   const pagesRows = useServerDataPages(pageQueries,);
   const hasNextPage = (pagesRows.at(-1,)?.length ?? 0) > pageSize;
   const rows = pagesRows.flatMap((pageRows) => pageRows.slice(0, pageSize,));
@@ -45069,19 +45126,6 @@ function usePaginatedServerData(query, pagination, hash2,) {
     rows,
     paginationInfo,
     loadMore,
-  };
-}
-function getPageQuery(query, {
-  startOffset = 0,
-  maximumItemCount = Infinity,
-  pageSize,
-}, pageIndex,) {
-  const itemCountBeforePage = pageSize * pageIndex;
-  const remainingItemCount = Math.max(0, maximumItemCount - itemCountBeforePage,);
-  return {
-    ...query,
-    offset: startOffset + itemCountBeforePage,
-    limit: Math.min(pageSize + 1, remainingItemCount,),
   };
 }
 var queryEngine = /* @__PURE__ */ new QueryEngine();
