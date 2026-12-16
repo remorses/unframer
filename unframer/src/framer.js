@@ -12744,7 +12744,7 @@ var namespace_exports = /* @__PURE__ */ __exportAll({
   Item: () => ReorderItem,
 },);
 
-// /:https://app.framerstatic.com/framer.C89zHdlp.mjs
+// /:https://app.framerstatic.com/framer.T-xNhuql.mjs
 
 import React, {
   cloneElement as cloneElement3,
@@ -44592,9 +44592,11 @@ async function fetchWithRetries(url,) {
   }
 }
 var NetworkServerDatabase = class {
+  fetch;
   url;
   pendingQueries = [];
-  constructor(config,) {
+  constructor(config, fetch2 = fetchWithRetries,) {
+    this.fetch = fetch2;
     const url = new URL(`${config.endpoint}/${encodeURIComponent(config.siteId,)}/query`,);
     url.searchParams.set('version', String(config.version,),);
     url.searchParams.set('saveId', config.saveId,);
@@ -44647,7 +44649,7 @@ var NetworkServerDatabase = class {
     }
   }
   async fetchData(url,) {
-    const response = await fetchWithRetries(url,);
+    const response = await this.fetch(url,);
     if (response.headers.get('content-type',)?.split(';', 1,)[0]?.trim().toLowerCase() !== 'application/json') {
       throw new ServerDatabaseError(`Query failed with status ${response.status}: Expected JSON response`,);
     }
@@ -44986,7 +44988,7 @@ var ServerDatabaseClient = class {
   }
 };
 function createServerDatabaseClient(config, options,) {
-  return new ServerDatabaseClient(new NetworkServerDatabase(config,), options,);
+  return new ServerDatabaseClient(new NetworkServerDatabase(config, options.fetch,), options,);
 }
 function useServerData(pageQuery,) {
   const [rows = [],] = useServerDataPages([pageQuery,],);
@@ -45111,7 +45113,7 @@ function getPageQuery(query, pagination, pageIndex,) {
     limit: Math.min(pageSize + 1, remainingItemCount,),
   };
 }
-function usePaginatedServerData(query, pagination, hash2, getQueriesInItem,) {
+function usePaginatedServerData(query, pagination, hash2, preloadQueriesInItem,) {
   const {
     activeLocale,
   } = useLocaleInfo();
@@ -45129,20 +45131,19 @@ function usePaginatedServerData(query, pagination, hash2, getQueriesInItem,) {
   useEffect2(() => {
     if (!shouldPreloadNextPage) return;
     const chainedLocaleIds = getChainedLocaleIds(activeLocale,);
-    const nextPage = client.query({
-      ...getPageQuery(query, pagination, nextPageIndex,),
-      chainedLocaleIds,
-    },);
-    nextPage.preload();
-    nextPage.then((nextPageRows) => {
-      for (const queryInItem of nextPageRows.flatMap((item) => getQueriesInItem?.(item,) ?? [])) {
-        client.preload({
-          ...queryInItem,
-          chainedLocaleIds,
-        },);
-      }
-    }, () => {},);
-  }, [shouldPreloadNextPage, activeLocale, client, query, pagination, nextPageIndex, getQueriesInItem,],);
+    const preload = (pageQuery, preloadQueriesInLoadedItem,) => {
+      const items = client.query({
+        ...pageQuery,
+        chainedLocaleIds,
+      },);
+      items.preload();
+      if (!preloadQueriesInLoadedItem) return;
+      items.then((loadedItems) => {
+        for (const item of loadedItems) preloadQueriesInLoadedItem(item, preload,);
+      }, () => {},);
+    };
+    preload(getPageQuery(query, pagination, nextPageIndex,), preloadQueriesInItem,);
+  }, [shouldPreloadNextPage, activeLocale, client, query, pagination, nextPageIndex, preloadQueriesInItem,],);
   const rows = pagesRows.flatMap((pageRows) => pageRows.slice(0, pageSize,));
   const {
     paginationInfo,
@@ -45227,14 +45228,21 @@ function getWhereExpressionFromPathVariables(pathVariables, collection,) {
 var ALL_ELEMENTS_VALUE = '__all__';
 var BOOLEAN_TRUE_VALUE = '__true__';
 var BOOLEAN_FALSE_VALUE = '__false__';
-var variableBindingHooks = {
-  ['boolean']: useFormSelectBooleanVariableBinding,
-  ['collectionreference']: useFormSelectCollectionVariableBinding,
-  ['enum']: useFormSelectEnumVariableBinding,
-};
+function getVariableBindingHook(options,) {
+  switch (options.variableType) {
+    case 'boolean':
+      return useFormSelectBooleanVariableBinding;
+    case 'collectionreference':
+      if ('serverCollectionRows' in options) return useFormSelectServerCollectionVariableBinding;
+      return useFormSelectCollectionVariableBinding;
+    case 'enum':
+      return useFormSelectEnumVariableBinding;
+    default:
+      return assertNever(options,);
+  }
+}
 function useFormSelectVariableBinding(options,) {
-  const variableTypeRef = useRef(options.variableType,);
-  return variableBindingHooks[variableTypeRef.current](options,);
+  return useRef(getVariableBindingHook(options,),).current(options,);
 }
 function useFormSelectBooleanVariableBinding({
   allItemsLabel,
@@ -45299,6 +45307,21 @@ function useFormSelectCollectionVariableBinding({
     value: isBoolean(rawValue,) ? void 0 : rawValue,
   },);
 }
+function useFormSelectServerCollectionVariableBinding({
+  allItemsLabel,
+  serverCollectionRows,
+  isOptional,
+  setValue,
+  value: rawValue,
+},) {
+  return useStringSelectBinding({
+    allItemsLabel,
+    isOptional,
+    selectOptions: useMemo(() => getSelectOptions(serverCollectionRows, 'slug', 'title',), [serverCollectionRows,],),
+    setValue,
+    value: isBoolean(rawValue,) ? void 0 : rawValue,
+  },);
+}
 function useFormSelectEnumVariableBinding({
   allItemsLabel,
   options: enumOptions,
@@ -45354,20 +45377,25 @@ function useCollectionSelectOptions({
   }), [collectionData, slugId, titleId,],);
   const records = useQueryData(query,);
   return useMemo(() => {
-    if (!Array.isArray(records,) || records.length === 0) return void 0;
-    return records.filter((record) => typeof record?.id === 'string').flatMap((record) => {
-      const id2 = record.id;
-      const title = titleId && isString(record[titleId],) ? record[titleId] : void 0;
-      const slug = isString(record[slugId],) ? record[slugId] : void 0;
-      const displayTitle = title || slug;
-      if (!displayTitle) return [];
-      return [{
-        type: 'option',
-        value: id2,
-        title: displayTitle,
-      },];
-    },);
+    if (!Array.isArray(records,)) return void 0;
+    return getSelectOptions(records, slugId, titleId,);
   }, [records, titleId, slugId,],);
+}
+function getSelectOptions(records, slugKey, titleKey,) {
+  if (records.length === 0) return void 0;
+  return records.flatMap((record) => {
+    const id2 = record?.id;
+    if (!isString(id2,)) return [];
+    const title = titleKey && isString(record[titleKey],) ? record[titleKey] : void 0;
+    const slug = isString(record[slugKey],) ? record[slugKey] : void 0;
+    const displayTitle = title || slug;
+    if (!displayTitle) return [];
+    return [{
+      type: 'option',
+      value: id2,
+      title: displayTitle,
+    },];
+  },);
 }
 function useStringSelectBinding({
   allItemsLabel,
