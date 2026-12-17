@@ -12744,7 +12744,7 @@ var namespace_exports = /* @__PURE__ */ __exportAll({
   Item: () => ReorderItem,
 },);
 
-// /:https://app.framerstatic.com/framer.T-xNhuql.mjs
+// /:https://app.framerstatic.com/framer.BiiTjYrW.mjs
 
 import React, {
   cloneElement as cloneElement3,
@@ -12970,6 +12970,7 @@ function useGetRouteCallback(routes,) {
   return React.useCallback((routeId) => routes[routeId], [routes,],);
 }
 var RouterContext = /* @__PURE__ */ (() => React.createContext({},))();
+var RouteChangeContext = /* @__PURE__ */ (() => React.createContext(void 0,))();
 function RouterAPIProvider({
   api,
   children,
@@ -38403,6 +38404,10 @@ function Router({
       return id2 === currentLocaleId;
     },) ?? null;
   }, [currentLocaleId, locales,],);
+  const onRouteChange = useContext(RouteChangeContext,);
+  useEffect2(() => {
+    onRouteChange?.(currentRouteId, currentPathVariables, currentLocaleId ?? 'default',);
+  }, [onRouteChange, currentRouteId, currentPathVariables, currentLocaleId,],);
   const {
     contentLocale,
     currentCanonicalPathVariables,
