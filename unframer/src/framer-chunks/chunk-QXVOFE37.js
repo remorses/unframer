@@ -1,4 +1,4 @@
-// /:https://app.framerstatic.com/chunk.CokvX8Ng.mjs
+// /:https://app.framerstatic.com/chunk.mOgDKtj_.mjs
 import React from "react";
 var __unframerWindow = typeof window !== "undefined" ? window : void 0;
 var __unframerNavigator = typeof __unframerWindow !== "undefined" ? navigator : void 0;
@@ -661,8 +661,7 @@ function useCustomValidity({ controlRef, onValid, onInvalid, onChange, onBlur, o
       return;
     }
     if (invalidRef.current) return;
-    const validity = e.currentTarget.validity;
-    if (isInvalid(validity) || hasRequiredWhitespaceValue(e.currentTarget)) {
+    if (isInvalid(e.currentTarget.validity) || hasRequiredWhitespaceValue(e.currentTarget)) {
       handleInvalid(e);
       return;
     }
