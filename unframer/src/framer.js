@@ -57,7 +57,7 @@ import {
   useRenderEnvironment,
 } from './framer-chunks/chunk-QXVOFE37.js';
 
-// /:https://app.framerstatic.com/framer.brqFk4CI.mjs
+// /:https://app.framerstatic.com/framer.Dv1_taV7.mjs
 import * as React2 from 'react';
 import React$1, {
   Children as Children3,
@@ -12753,7 +12753,7 @@ var namespace_exports = /* @__PURE__ */ __exportAll({
   Item: () => ReorderItem,
 },);
 
-// /:https://app.framerstatic.com/framer.brqFk4CI.mjs
+// /:https://app.framerstatic.com/framer.Dv1_taV7.mjs
 import ReactDOM, { createPortal, flushSync, } from 'react-dom';
 var __unframerWindow2 = typeof window !== 'undefined' ? window : void 0;
 var __unframerNavigator2 = typeof __unframerWindow2 !== 'undefined' ? navigator : void 0;
@@ -13511,6 +13511,11 @@ function createEmptyPayload() {
     [HandoverDataType.ServerDatabaseClient]: /* @__PURE__ */ new Map(),
   };
 }
+function whenHandoverReady(read,) {
+  const pending = isWindow ? __unframerWindow2.__framer_handover : void 0;
+  if (pending) return pending.then(read,);
+  return read();
+}
 function parseHandoverData() {
   if (!isWindow || false) return;
   if (hydratedData !== void 0) return hydratedData;
@@ -13553,7 +13558,7 @@ function getHandoverData(dataType, key2,) {
   const map2 = data2[dataType];
   if (!map2.has(key2,)) return;
   const value = map2.get(key2,);
-  map2.delete(key2,);
+  requestIdleCallback(() => map2.delete(key2,));
   return value;
 }
 var HandoverCollector = class {
@@ -13641,52 +13646,54 @@ var CollectionUtilsCache = class {
     },);
   }
   callUtilsMethod(method, id2, locale,) {
-    const localeKey = getLocaleKey(locale,);
-    const entryKey = makeHandoverKey(method, this.collectionId, localeKey, id2,);
-    if (this.cacheMap.has(entryKey,)) {
-      const value = this.cacheMap.get(entryKey,)?.readMaybeAsync();
-      if (handoverCollector !== void 0) {
-        if (isPromise(value,)) {
-          return value.then((result) => {
-            handoverCollector.set(handoverDataType$2, entryKey, result,);
-            return result;
-          },);
+    return whenHandoverReady(() => {
+      const localeKey = getLocaleKey(locale,);
+      const entryKey = makeHandoverKey(method, this.collectionId, localeKey, id2,);
+      if (this.cacheMap.has(entryKey,)) {
+        const value = this.cacheMap.get(entryKey,)?.readMaybeAsync();
+        if (handoverCollector !== void 0) {
+          if (isPromise(value,)) {
+            return value.then((result) => {
+              handoverCollector.set(handoverDataType$2, entryKey, result,);
+              return result;
+            },);
+          }
+          handoverCollector.set(handoverDataType$2, entryKey, value,);
         }
-        handoverCollector.set(handoverDataType$2, entryKey, value,);
+        return value;
       }
-      return value;
-    }
-    if (hasHandoverData(handoverDataType$2, entryKey,)) {
-      const data2 = getHandoverData(handoverDataType$2, entryKey,);
-      this.cacheMap.set(entryKey, new LazyValue(() => data2),);
-      return data2;
-    }
-    const maybeUtils = this.module.readMaybeAsync();
-    const utilsIsPromise = isPromise(maybeUtils,);
-    let maybeResult;
-    try {
-      maybeResult = utilsIsPromise ? maybeUtils.then((utils) => utils?.[method]?.(id2, locale,)) : maybeUtils?.[method]?.(id2, locale,);
-    } catch (error) {
-      console.error(getPleaseReportMessage('Failed to call CollectionUtils method.', error,),);
-      maybeResult = void 0;
-    }
-    if (maybeResult === void 0) {
-      if (handoverCollector !== void 0) handoverCollector.set(handoverDataType$2, entryKey, maybeResult,);
-      this.cacheMap.set(entryKey, maybeResult,);
-      return;
-    }
-    const lazyValue = new LazyValue(async () => {
+      if (hasHandoverData(handoverDataType$2, entryKey,)) {
+        const data2 = getHandoverData(handoverDataType$2, entryKey,);
+        this.cacheMap.set(entryKey, new LazyValue(() => data2),);
+        return data2;
+      }
+      const maybeUtils = this.module.readMaybeAsync();
+      const utilsIsPromise = isPromise(maybeUtils,);
+      let maybeResult;
       try {
-        const result = isPromise(maybeResult,) ? await maybeResult : maybeResult;
-        if (handoverCollector !== void 0) handoverCollector.set(handoverDataType$2, entryKey, result,);
-        return result;
+        maybeResult = utilsIsPromise ? maybeUtils.then((utils) => utils?.[method]?.(id2, locale,)) : maybeUtils?.[method]?.(id2, locale,);
       } catch (error) {
         console.error(getPleaseReportMessage('Failed to call CollectionUtils method.', error,),);
+        maybeResult = void 0;
+      }
+      if (maybeResult === void 0) {
+        if (handoverCollector !== void 0) handoverCollector.set(handoverDataType$2, entryKey, maybeResult,);
+        this.cacheMap.set(entryKey, maybeResult,);
         return;
       }
+      const lazyValue = new LazyValue(async () => {
+        try {
+          const result = isPromise(maybeResult,) ? await maybeResult : maybeResult;
+          if (handoverCollector !== void 0) handoverCollector.set(handoverDataType$2, entryKey, result,);
+          return result;
+        } catch (error) {
+          console.error(getPleaseReportMessage('Failed to call CollectionUtils method.', error,),);
+          return;
+        }
+      },);
+      this.cacheMap.set(entryKey, lazyValue,);
+      return lazyValue.readMaybeAsync();
     },);
-    this.cacheMap.set(entryKey, lazyValue,);
-    return lazyValue.readMaybeAsync();
   }
   getSlugByRecordId(recordId, locale,) {
     return this.callUtilsMethod('getSlugByRecordId', recordId, locale,);
@@ -39707,8 +39714,8 @@ var QueryCache = class {
       }
       return existing;
     }
+    const containsRandomCollectionId = hasRandomCollectionId(key2,);
     const resolver = () => {
-      const containsRandomCollectionId = hasRandomCollectionId(key2,);
       const handoverResult = containsRandomCollectionId ? void 0 : getHandoverData(handoverDataType$1, key2,);
       if (handoverResult) {
         try {
@@ -39729,7 +39736,7 @@ var QueryCache = class {
       return this.queryEngine.query(query, locale, priority, entry.rows,);
     };
     const entry = {
-      value: new LazyValue(resolver,),
+      value: new LazyValue(() => containsRandomCollectionId ? resolver() : whenHandoverReady(resolver,)),
       priority,
     };
     this.cache.set(key2, entry,);
@@ -44629,6 +44636,7 @@ var NetworkServerDatabase = class {
     url.searchParams.set('branchId', config.branchId,);
     url.searchParams.set('bundle', config.bundle,);
     if (config.preview !== void 0) url.searchParams.set('preview', config.preview,);
+    if (config.secretProjectId !== void 0) url.searchParams.set('projectId', config.secretProjectId,);
     this.url = url.toString();
   }
   query(query,) {
@@ -44963,14 +44971,15 @@ var ServerDatabaseClient = class {
     const cacheKey = JSON.stringify(query,);
     const cached = this.cache.get(cacheKey,);
     if (cached) return cached;
-    const value = new LazyValue(() => {
+    const resolver = () => {
       const handedOverResponse = getHandoverData(handoverDataType, cacheKey,);
       if (handedOverResponse) return this.mapResponse(handedOverResponse,);
       return this.database.query(query,).then((response) => {
         handoverCollector?.set(handoverDataType, cacheKey, response,);
         return this.mapResponse(response,);
       },);
-    },);
+    };
+    const value = new LazyValue(() => whenHandoverReady(resolver,));
     this.cache.set(cacheKey, value,);
     return value;
   }
