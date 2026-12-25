@@ -57,7 +57,7 @@ import {
   useRenderEnvironment,
 } from './framer-chunks/chunk-QXVOFE37.js';
 
-// /:https://app.framerstatic.com/framer.Dv1_taV7.mjs
+// /:https://app.framerstatic.com/framer.C6dGvcE9.mjs
 import * as React2 from 'react';
 import React$1, {
   Children as Children3,
@@ -12753,7 +12753,7 @@ var namespace_exports = /* @__PURE__ */ __exportAll({
   Item: () => ReorderItem,
 },);
 
-// /:https://app.framerstatic.com/framer.Dv1_taV7.mjs
+// /:https://app.framerstatic.com/framer.C6dGvcE9.mjs
 import ReactDOM, { createPortal, flushSync, } from 'react-dom';
 var __unframerWindow2 = typeof window !== 'undefined' ? window : void 0;
 var __unframerNavigator2 = typeof __unframerWindow2 !== 'undefined' ? navigator : void 0;
@@ -44596,6 +44596,16 @@ var ServerDatabaseError = class extends Error {
     this.name = 'ServerDatabaseError';
   }
 };
+function createServerDatabaseUrl(config, endpoint,) {
+  const url = new URL(`${config.endpoint}/${encodeURIComponent(config.siteId,)}/${endpoint}`,);
+  url.searchParams.set('version', String(config.version,),);
+  url.searchParams.set('saveId', config.saveId,);
+  url.searchParams.set('branchId', config.branchId,);
+  url.searchParams.set('bundle', config.bundle,);
+  if (config.preview !== void 0) url.searchParams.set('preview', config.preview,);
+  if (config.secretProjectId !== void 0) url.searchParams.set('projectId', config.secretProjectId,);
+  return url.toString();
+}
 var maximumUrlLength = 8e3;
 function isServerDatabaseResponse(value,) {
   if (!isObject(value,)) return false;
@@ -44630,14 +44640,7 @@ var NetworkServerDatabase = class {
   pendingQueries = [];
   constructor(config, fetch2 = fetchWithRetries,) {
     this.fetch = fetch2;
-    const url = new URL(`${config.endpoint}/${encodeURIComponent(config.siteId,)}/query`,);
-    url.searchParams.set('version', String(config.version,),);
-    url.searchParams.set('saveId', config.saveId,);
-    url.searchParams.set('branchId', config.branchId,);
-    url.searchParams.set('bundle', config.bundle,);
-    if (config.preview !== void 0) url.searchParams.set('preview', config.preview,);
-    if (config.secretProjectId !== void 0) url.searchParams.set('projectId', config.secretProjectId,);
-    this.url = url.toString();
+    this.url = createServerDatabaseUrl(config, 'query',);
   }
   query(query,) {
     return new Promise((resolve, reject,) => {
@@ -52655,6 +52658,7 @@ function isDistorted(ref,) {
   for (const p of path) if (isDistortionTransform(p.latestValues,)) return true;
   return false;
 }
+var lightboxContainerClassName = 'framer-lightbox-container';
 var enterExitBackdropAnimation = {
   opacity: 0,
 };
@@ -52666,14 +52670,15 @@ function withLightboxEffect(Component22,) {
     lightbox,
     lightboxClassName,
     onClick,
+    onLayoutAnimationComplete,
     ...props
   }, forwardedRef,) {
     const config = useContext3(MotionConfigContext,);
     const ancestorTickerContext = useContext3(TickerContext,);
-    const isInTickerItem = Boolean(ancestorTickerContext,);
     const stopTicker = ancestorTickerContext?.stop;
     const fallbackRef = useRef3(null,);
     const ref = forwardedRef ?? fallbackRef;
+    const lightboxContainerRef = useRef3(null,);
     const decodePromiseRef = useRef3();
     const image = useMemo3(() => createImageWithSrcSet(lightbox, props.background,), [lightbox, props.background,],);
     const [open, setOpen,] = useState3(false,);
@@ -52692,7 +52697,7 @@ function withLightboxEffect(Component22,) {
         const borderStyle2 = ref.current.getAttribute('data-border',) === 'true' ? getComputedStyle(ref.current, '::after',) : void 0;
         const width = ref.current.offsetWidth ?? 1;
         const height = ref.current.offsetHeight ?? 1;
-        const transition2 = isDistorted(ref,) || isInTickerItem
+        const transition2 = isDistorted(ref,)
           ? {
             duration: 0,
           }
@@ -52715,7 +52720,7 @@ function withLightboxEffect(Component22,) {
           stopTicker?.();
         },);
       },);
-    }, [lightbox, open, ref, stopTicker, isInTickerItem,],);
+    }, [lightbox, open, ref, stopTicker,],);
     const aspectRatio2 = openOverrides?.aspectRatio ?? 1;
     const decode = useStableCallback(() => {
       if (!lightbox || !image?.src) return;
@@ -52748,6 +52753,10 @@ function withLightboxEffect(Component22,) {
         setOpen(false,);
       },);
     }, [],);
+    const handleLayoutAnimationComplete = useCallback4(() => {
+      if (!open) lightboxContainerRef.current?.classList.remove(lightboxContainerClassName,);
+      onLayoutAnimationComplete?.();
+    }, [open, onLayoutAnimationComplete,],);
     useEscToClose(open, onClose,);
     useEffect4(() => {
       if (!lightbox) return;
@@ -52808,7 +52817,7 @@ function withLightboxEffect(Component22,) {
       }
       : props.style;
     const layoutDependency = open ? props.layoutDependency ? `${props.layoutDependency}-open` : 'open' : props.layoutDependency;
-    const layoutId = isInTickerItem && open ? void 0 : props.layoutId ?? (lightbox ? fallbackLayoutId : void 0);
+    const layoutId = props.layoutId ?? (lightbox ? fallbackLayoutId : void 0);
     return /* @__PURE__ */ jsxs2(Fragment3, {
       children: [
         /* @__PURE__ */ jsx2(Component22, {
@@ -52820,6 +52829,7 @@ function withLightboxEffect(Component22,) {
           ref,
           layoutDependency,
           transition,
+          onLayoutAnimationComplete: handleLayoutAnimationComplete,
         },),
         /* @__PURE__ */ jsx2(AnimatePresence, {
           suppressHydrationWarning: true,
@@ -52876,10 +52886,11 @@ function withLightboxEffect(Component22,) {
                       },
                       children: /* @__PURE__ */ jsx2(motion.div, {
                         suppressHydrationWarning: true,
+                        ref: lightboxContainerRef,
                         layoutId,
                         transition,
                         onClick: onOpen,
-                        className: 'framer-lightbox-container',
+                        className: lightboxContainerClassName,
                         'data-border': hasAnyBorder,
                         style: {
                           aspectRatio: aspectRatio2,
