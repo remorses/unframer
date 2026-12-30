@@ -57,7 +57,7 @@ import {
   useRenderEnvironment,
 } from './framer-chunks/chunk-QXVOFE37.js';
 
-// /:https://app.framerstatic.com/framer.C6dGvcE9.mjs
+// /:https://app.framerstatic.com/framer.BFlYlYSm.mjs
 import * as React2 from 'react';
 import React$1, {
   Children as Children3,
@@ -12753,7 +12753,7 @@ var namespace_exports = /* @__PURE__ */ __exportAll({
   Item: () => ReorderItem,
 },);
 
-// /:https://app.framerstatic.com/framer.C6dGvcE9.mjs
+// /:https://app.framerstatic.com/framer.BFlYlYSm.mjs
 import ReactDOM, { createPortal, flushSync, } from 'react-dom';
 var __unframerWindow2 = typeof window !== 'undefined' ? window : void 0;
 var __unframerNavigator2 = typeof __unframerWindow2 !== 'undefined' ? navigator : void 0;
@@ -48190,6 +48190,23 @@ var limitSpring = {
 function invariant$1(condition, message,) {
   if (!condition) throw new Error(message,);
 }
+function usePreventClickAfterDrag() {
+  const hasDragged = useRef3(false,);
+  return useMemo3(() => ({
+    onPointerDownCapture: () => {
+      hasDragged.current = false;
+    },
+    onDragStart: () => {
+      hasDragged.current = true;
+    },
+    onClickCapture: (event) => {
+      if (!hasDragged.current || event.detail === 0) return;
+      if (event.target === event.currentTarget) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+  }), [],);
+}
 function createCarouselDotsValue(itemCount,) {
   return Array.from({
     length: itemCount,
@@ -48260,6 +48277,7 @@ var Carousel = /* @__PURE__ */ forwardRef3(function Carousel2(props, ref,) {
   const gap = getGap$1(carouselEffectGap, axis,);
   const snap = carouselEffectSnap === true ? 'page' : carouselEffectSnap;
   const items = flattenChildrenToTickerItems(children,);
+  const preventClickAfterDrag = usePreventClickAfterDrag();
   const MotionComponent = useMemo3(() =>
     motion.create(asProp,), [asProp,],);
   return /* @__PURE__ */ jsx2(MotionComponent, {
@@ -48279,6 +48297,7 @@ var Carousel = /* @__PURE__ */ forwardRef3(function Carousel2(props, ref,) {
       transition: carouselEffectTransition,
       items,
       style: requiredCarouselStyle,
+      ...preventClickAfterDrag,
       children: [
         carouselEffectAutoPlay && /* @__PURE__ */ jsx2(CarouselAutoPlay, {
           suppressHydrationWarning: true,
@@ -48380,14 +48399,7 @@ var DraggableTicker = /* @__PURE__ */ forwardRef3(function DraggableTicker2(prop
   const lastDrag = useRef3(0,);
   const dragMomentum = useRef3(false,);
   const isHovering = useRef3(false,);
-  const isDragging2 = useRef3(false,);
-  const handleClickCapture = (event) => {
-    if (!isDragging2.current) return;
-    if (event.target && event.target !== event.currentTarget) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  };
+  const preventClickAfterDrag = usePreventClickAfterDrag();
   useAnimationFrame(
     isInView
       ? (_, delta,) => {
@@ -48423,16 +48435,10 @@ var DraggableTicker = /* @__PURE__ */ forwardRef3(function DraggableTicker2(prop
     offset: offsetMotionValue,
     drag: axis,
     dragMomentum: true,
-    onClickCapture: handleClickCapture,
-    onDragStart: () => {
-      isDragging2.current = true;
-    },
+    ...preventClickAfterDrag,
     onDragEnd: () => {
       lastDrag.current = performance.now();
       dragMomentum.current = true;
-      setTimeout(() => {
-        isDragging2.current = false;
-      }, 5,);
     },
     onMouseEnter: () => {
       isHovering.current = true;
